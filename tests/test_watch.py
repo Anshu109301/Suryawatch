@@ -288,7 +288,10 @@ class BillTests(WatchApiTests):
         self.assertEqual(r["average_monthly_units"], 470)
         self.assertEqual(r["state"], "delhi")
         self.assertEqual(r["sanctioned_load_kw"], 5)
-        self.assertEqual(reader.parse_bill('{"units": 300, "discom": "UHBVN"}')["state"], "other")
+        self.assertEqual(reader.parse_bill('{"units": 300, "discom": "UHBVN"}')["state"], "haryana")
+        self.assertEqual(reader.parse_bill('{"units": 300, "discom": "PSPCL"}')["state"], "punjab")
+        self.assertEqual(reader.parse_bill('{"units": 300, "discom": "Paschimanchal VVNL"}')["state"], "up")
+        self.assertEqual(reader.parse_bill('{"units": 300, "discom": "MSEDCL"}')["state"], "other")
 
     def test_bill_route(self):
         img = base64.b64encode(b"\xff\xd8\xff" + os.urandom(3000)).decode()
@@ -378,7 +381,7 @@ class ImpactTests(WatchApiTests):
         self.assertEqual(code, 200, body)
         w = body["watch"]
         self.assertEqual((w["rooftops"], w["kw"], w["days_checked"]), (1, 3.0, 2))
-        self.assertAlmostEqual(w["units"], made, places=1)
+        self.assertAlmostEqual(w["units"], made, delta=0.06)     # the page rounds to one decimal
         self.assertAlmostEqual(w["co2_kg"], made * 0.727, places=0)
         self.assertEqual(body["demo_systems"], 1)
         self.assertFalse(body["includes_demo"])
@@ -499,10 +502,13 @@ class DustTests(WatchApiTests):
         d = self.call("GET", f"/systems/{sid}/dust")[1]
         self.assertEqual(d["advice"]["code"], "wait_rain")
 
-        # a dearer cleaning means cleaning less often
+        # a dearer cleaning means cleaning less often (compared from a cheap one, so the 30-day cap in
+        # low-sun months does not hide the difference)
+        self.assertEqual(self.call("POST", f"/systems/{sid}/settings", {"clean_cost": 50})[0], 200)
+        cheap = self.call("GET", f"/systems/{sid}/dust")[1]["best_interval_days"]
         code, s = self.call("POST", f"/systems/{sid}/settings", {"clean_cost": 800})
         self.assertEqual((code, s["clean_cost"]), (200, 800))
-        self.assertGreater(self.call("GET", f"/systems/{sid}/dust")[1]["best_interval_days"], d["best_interval_days"])
+        self.assertGreater(self.call("GET", f"/systems/{sid}/dust")[1]["best_interval_days"], cheap)
         self.assertEqual(self.call("POST", f"/systems/{sid}/settings", {"clean_cost": -5})[0], 400)
         self.assertEqual(self.call("POST", f"/systems/{sid}/settings", {})[0], 400)
 

@@ -51,7 +51,7 @@
   }
 
   // ------------------------------------------------------------------ tabs
-  const TABS = ["plan", "watch", "impact"], VIEWS = TABS.concat("report");
+  const TABS = ["plan", "watch", "pool", "impact"], VIEWS = TABS.concat("report");
   const tabFromHash = () => (VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "plan");
   function showTab(name) {
     VIEWS.forEach((x) => { $("view-" + x).hidden = x !== name; });
@@ -82,6 +82,11 @@
 
   function setLocation(lat, lon, zoom) {
     loc.lat = lat; loc.lon = lon;
+    detectState(lat, lon, (key, name) => {
+      if (stateTouched) return;
+      $("state").value = key;
+      onStateChange(name);
+    });
     if (!map) return;
     if (marker) marker.setLatLng([lat, lon]);
     else marker = L.circleMarker([lat, lon], { radius: 7, color: "#fff", weight: 2, fillColor: "#c98a00", fillOpacity: 1 }).addTo(map);
@@ -187,6 +192,71 @@
       { enableHighAccuracy: true, timeout: 10000 });
   };
 
+  // ------------------------------------------------------------------ state rules: picked from the map, explained in a card
+  const STATE_KEYS = { "delhi": "delhi", "nct of delhi": "delhi", "national capital territory of delhi": "delhi",
+    "uttar pradesh": "up", "haryana": "haryana", "punjab": "punjab" };
+  let stateTouched = false;
+  const stateTimers = {};
+  // OpenStreetMap's reverse lookup gives the state's name for a point; unknown states become "other"
+  function detectState(lat, lon, apply, slot = "plan") {
+    clearTimeout(stateTimers[slot]);
+    stateTimers[slot] = setTimeout(async () => {
+      try {
+        const url = `https://nominatim.openstreetmap.org/reverse?format=json&zoom=5&lat=${lat}&lon=${lon}`;
+        const res = await fetch(url, { headers: { "Accept-Language": "en" } });
+        const a = (await res.json()).address || {};
+        const name = a.state || a.region || "";
+        if (a.country_code && a.country_code !== "in") return;
+        if (name) apply(STATE_KEYS[name.toLowerCase()] || "other", name);
+      } catch (_) { /* offline or blocked: the person picks the state */ }
+    }, 500);
+  }
+
+  const stateCache = {};
+  async function stateRules(key) {
+    const k = `${key}|${LANG}`;
+    if (!stateCache[k]) stateCache[k] = api(`/states/${key}?lang=${LANG}`).catch(() => { delete stateCache[k]; return null; });
+    return stateCache[k];
+  }
+
+  // fromMap: the state's name as the map gave it (only when it was detected)
+  let stateHintOn = false, lastFromMap = null;
+  async function onStateChange(fromMap) {
+    stateHintOn = true; lastFromMap = fromMap;
+    const key = $("state").value;
+    $("income-field").hidden = key !== "haryana";
+    const hint = $("state-hint");
+    const rules = await stateRules(key);
+    if (key !== $("state").value) return;
+    const lead = fromMap
+      ? (key === "other" ? t("From the map: {state}.", { state: fromMap }) : t("From the map: {state}. Change it if it's wrong.", { state: rules ? rules.name : fromMap }))
+      : "";
+    hint.textContent = [lead, rules ? rules.subsidy : ""].filter(Boolean).join(" ");
+  }
+  $("state").addEventListener("change", () => { stateTouched = true; onStateChange(null); });
+
+  function rulesHtml(x) {
+    if (!x) return "";
+    const row = (label, text) => (text ? `<div><dt>${t(label)}</dt><dd>${esc(text)}</dd></div>` : "");
+    const laws = x.laws.map((l) => `<li><b>${esc(l.title)}.</b> ${esc(l.text)} <span class="src">${l.url
+      ? `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.source)}</a>` : esc(l.source)}</span></li>`).join("");
+    const title = t("Rules in {state}", { state: x.name });
+    return `<section class="rules" aria-label="${esc(title)}">
+      <h3>${esc(title)}</h3>
+      <dl>
+        ${row("State subsidy", x.subsidy)}
+        ${row("Free electricity", x.free)}
+        ${row("Generation incentive", x.gbi)}
+        ${row("Electricity rates", x.tariff)}
+        ${row("Net metering", x.metering)}
+        ${row("How to apply", x.apply)}
+        ${row("Electricity companies", x.discoms)}
+      </dl>
+      <details><summary>${esc(t("Laws and schemes ({n})", { n: x.laws.length }))}</summary><ul class="laws">${laws}</ul></details>
+      <p class="hint">${esc(t("Checked {date}. Rules change, so confirm with your electricity company before you pay. This is not legal advice.", { date: x.checked }))}</p>
+    </section>`;
+  }
+
   // ------------------------------------------------------------------ chart (hand-rolled SVG, single series)
   const tip = $("tip");
   function showTip(html, ev) {
@@ -287,10 +357,11 @@
       <table class="breakdown">
         <tr><td>${t("System cost ({kw} kW × {cost})", { kw: r.system_kw, cost: inr(r.inputs.cost_per_kw) })}</td><td>${inr(r.gross_cost)}</td></tr>
         <tr><td>${t("PM Surya Ghar subsidy")}</td><td class="minus">− ${inr(r.central_subsidy)}</td></tr>
-        ${r.state_subsidy ? `<tr><td>${t("Delhi Solar Policy subsidy")}</td><td class="minus">− ${inr(r.state_subsidy)}</td></tr>` : ""}
+        ${r.state_subsidy ? `<tr><td>${esc(t("{state} state subsidy", { state: r.state_name || "" }))}</td><td class="minus">− ${inr(r.state_subsidy)}</td></tr>` : ""}
         <tr class="total"><td>${t("You pay")}</td><td>${inr(r.net_cost)}</td></tr>
       </table>
       <div id="plan-chart"></div>
+      ${rulesHtml(r.rules)}
       <details><summary>${t("Where the yearly benefit comes from")}</summary><ul>
         <li>${t("Lower electricity bills: {rs} a year", { rs: inr(r.yearly_bill_saving) })}</li>
         ${r.yearly_gbi_first5 ? `<li>${t("Delhi generation incentive: {rs} a year for the first 5 years", { rs: inr(r.yearly_gbi_first5) })}</li>` : ""}
@@ -354,7 +425,7 @@
         document.querySelector('input[name="usage-kind"][value="units"]').checked = true;
         $("usage").value = Math.round(units);
       }
-      if (r.state) $("state").value = r.state;
+      if (r.state) { $("state").value = r.state; stateTouched = true; onStateChange(null); }
       if (r.sanctioned_load_kw) $("sload").value = r.sanctioned_load_kw;
       const parts = [];
       if (r.monthly_units) parts.push(t("{n} units a month on this bill", { n: n0(r.monthly_units) }));
@@ -386,6 +457,7 @@
       lat: loc.lat, lon: loc.lon, roof_area_m2: m2,
       usable_fraction: (parseFloat($("usable").value) || 70) / 100,
       state: $("state").value, cost_per_kw: parseFloat($("cost").value) || 60000,
+      income: $("state").value === "haryana" ? ($("income").value || null) : null,
       sanctioned_load_kw: parseFloat($("sload").value) || null,
     };
     body[kind === "units" ? "monthly_units" : "monthly_bill"] = usage;
@@ -1467,6 +1539,436 @@
     }
   }
 
+  // ------------------------------------------------------------------ solar pooling (one roof, several families)
+  const POOL_KEY = "suryawatch.pool";
+  const POOL_COLORS = ["#2e7d4f", "#c98a00", "#4f7fa8", "#9a5aa0", "#c25a12", "#6f7c73"];
+  const FLOOR_HINTS = ["e.g. Ground floor", "e.g. First floor", "e.g. Second floor", "e.g. Top floor"];
+  const SPLIT_HINT = {
+    best: "SuryaWatch tries every split and picks the one that saves the group the most money. Each family pays for exactly its share.",
+    usage: "Each family's share follows its monthly units.",
+    money: "Each family's share follows the money it puts in.",
+    equal: "Every family gets the same share and pays the same.",
+  };
+  const POOL_STEPS = [
+    "Collect each family's electricity account (CA) number from its bill, and check its sanctioned load.",
+    "Get the roof owner's written consent, and the RWA's if the roof is shared.",
+    "Agree the shares and sign the sharing agreement (print it from this page and have a lawyer check it).",
+    "Get two or three quotes from vendors registered on the PM Surya Ghar portal.",
+    "Apply to your electricity company (BSES Rajdhani, BSES Yamuna, Tata Power-DDL or NDMC) for virtual net metering, listing every family's connection and its share.",
+    "Ask in writing whether any subsidy applies to a shared system, before you pay.",
+    "After installation, the electricity company fits a net meter and inspects the system.",
+    "Check that each family's next bill shows its solar units, then watch the system on SuryaWatch.",
+  ];
+  const REC_KINDS = {
+    payment: "Payment towards the system",
+    expense: "Shared cost (cleaning, repair, insurance)",
+    cleaning: "Cleaning done",
+    share_change: "Change of shares",
+    note: "Note",
+  };
+  let poolMembers = [0, 1, 2].map(() => ({ name: "", monthly_units: "", money: "" }));
+  let roofOwner = 0;
+  let poolPlan = null, lastPoolBody = null;     // the planner's last result
+  let poolView = null;                          // an opened, saved pool
+
+  const poolSplit = () => document.querySelector('input[name="p-split"]:checked').value;
+  const memberName = (i) => (poolMembers[i].name || "").trim() || t("Family {n}", { n: i + 1 });
+  const paybackText = (m) => (m.share === 0 ? "–" : m.payback_years == null ? t("Over 25 years") : t("{n} years", { n: m.payback_years }));
+  const sharePct = (x) => `${x}%`;
+
+  function renderMembers() {
+    const money = poolSplit() === "money";
+    $("p-members").innerHTML = poolMembers.map((m, i) => `
+      <div class="p-row${money ? "" : " no-money"}" data-i="${i}">
+        <label class="p-name">${t("Family")}<input data-k="name" value="${esc(m.name)}" maxlength="40" placeholder="${esc(t(FLOOR_HINTS[i] || "Family {n}", { n: i + 1 }))}"></label>
+        <label>${t("Units a month")}<input data-k="monthly_units" type="number" min="1" step="1" inputmode="numeric" placeholder="${esc(t("e.g. 400"))}" value="${esc(m.monthly_units)}"></label>
+        ${money ? `<label>${t("Puts in (₹)")}<input data-k="money" type="number" min="0" step="1000" inputmode="numeric" value="${esc(m.money)}"></label>` : ""}
+        <label class="p-owner"><input type="radio" name="p-owner" value="${i}"${i === roofOwner ? " checked" : ""}> ${t("Our roof")}</label>
+        <button type="button" class="btn small ghost p-del" aria-label="${esc(t("Remove this family"))}"${poolMembers.length <= 2 ? " disabled" : ""}>×</button>
+      </div>`).join("");
+    $("p-members").querySelectorAll("input[data-k]").forEach((inp) => {
+      inp.oninput = () => { poolMembers[+inp.closest(".p-row").dataset.i][inp.dataset.k] = inp.value; };
+    });
+    $("p-members").querySelectorAll('input[name="p-owner"]').forEach((r) => { r.onchange = () => { roofOwner = +r.value; }; });
+    $("p-members").querySelectorAll(".p-del").forEach((b) => {
+      b.onclick = () => {
+        const i = +b.closest(".p-row").dataset.i;
+        poolMembers.splice(i, 1);
+        if (roofOwner === i || roofOwner >= poolMembers.length) roofOwner = 0;
+        else if (roofOwner > i) roofOwner -= 1;
+        renderMembers();
+      };
+    });
+    $("p-add").disabled = poolMembers.length >= 6;
+    say($("p-split-hint"), SPLIT_HINT[poolSplit()]);
+  }
+  $("p-add").onclick = () => { if (poolMembers.length < 6) { poolMembers.push({ name: "", monthly_units: "", money: "" }); renderMembers(); } };
+  document.querySelectorAll('input[name="p-split"]').forEach((r) => { r.onchange = renderMembers; });
+
+  $("p-from-plan").onclick = () => {
+    const err = $("p-error");
+    err.hidden = true;
+    if (loc.lat === null) { say(err, "Place the roof on the Plan map first, or type the location here."); err.hidden = false; return; }
+    $("p-loc").value = `${loc.lat.toFixed(5)}, ${loc.lon.toFixed(5)}`;
+    if ($("area").value) { $("p-area").value = $("area").value; $("p-area-unit").value = $("area-unit").value; }
+    $("p-state").value = $("state").value;
+    poolStateTouched = true;
+  };
+  let poolStateTouched = false;
+  $("p-state").addEventListener("change", () => { poolStateTouched = true; });
+  $("p-loc").addEventListener("change", () => {
+    const where = parseLoc($("p-loc").value);
+    if (!where || poolStateTouched) return;
+    detectState(where.lat, where.lon, (key) => { if (!poolStateTouched) $("p-state").value = key; }, "pool");
+  });
+  $("p-my").onclick = () => navigator.geolocation && navigator.geolocation.getCurrentPosition(
+    (p) => {
+      $("p-loc").value = `${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)}`;
+      $("p-loc").dispatchEvent(new Event("change"));
+    },
+    () => { say($("p-error"), "Location permission denied. Paste the numbers instead."); $("p-error").hidden = false; });
+
+  function poolBody() {
+    const where = parseLoc($("p-loc").value);
+    const areaRaw = parseFloat($("p-area").value);
+    const problems = [];
+    if (!where) problems.push(t("enter the roof's location"));
+    if (!(areaRaw > 0)) problems.push(t("enter the roof area"));
+    if (poolMembers.some((m) => !(parseFloat(m.monthly_units) > 0))) problems.push(t("enter every family's monthly units"));
+    if (poolSplit() === "money" && !poolMembers.some((m) => parseFloat(m.money) > 0)) problems.push(t("enter the money each family puts in"));
+    if (problems.length) throw new Error(t("Please {list}.", { list: problems.join(", ") }));
+    return {
+      name: $("p-name").value.trim() || t("Our solar pool"),
+      lat: where.lat, lon: where.lon,
+      roof_area_m2: $("p-area-unit").value === "sqft" ? areaRaw / SQFT_PER_M2 : areaRaw,
+      usable_fraction: (parseFloat($("p-usable").value) || 70) / 100,
+      state: $("p-state").value, cost_per_kw: parseFloat($("p-cost").value) || 60000,
+      subsidy: parseFloat($("p-subsidy").value) || 0, split: poolSplit(), roof_owner: roofOwner,
+      members: poolMembers.map((m, i) => ({ name: memberName(i), monthly_units: parseFloat(m.monthly_units), money: parseFloat(m.money) || 0 })),
+    };
+  }
+
+  $("pool-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = $("p-error"), btn = $("p-btn");
+    err.hidden = true;
+    let body;
+    try { body = poolBody(); } catch (ex) { err.textContent = ex.message; err.hidden = false; return; }
+    btn.disabled = true; btn.textContent = t("Working out the pool...");
+    try {
+      await runPoolPlan(body);
+      if (window.innerWidth < 900) $("pool-result").scrollIntoView({ behavior: "smooth" });
+    } catch (ex) {
+      say(err, ex.message); err.hidden = false;
+    } finally {
+      btn.disabled = false; btn.textContent = t("Plan the pool");
+    }
+  });
+  async function runPoolPlan(body) {
+    poolPlan = await api("/pools/plan", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, lang: LANG }) });
+    lastPoolBody = body;
+    $("pool-result").innerHTML = poolPlanHtml(poolPlan, false);
+    wirePoolPlan(poolPlan, false);
+  }
+
+  function shareBar(rows) {
+    return `<div class="share-bar" role="img" aria-label="${esc(rows.map((m) => `${m.name} ${m.share_pct}%`).join(", "))}">${
+      rows.map((m, i) => (m.share_pct ? `<span style="width:${m.share_pct}%;background:${POOL_COLORS[i % POOL_COLORS.length]}"></span>` : "")).join("")}</div>
+      <div class="share-key">${rows.map((m, i) => `<span><i style="background:${POOL_COLORS[i % POOL_COLORS.length]}"></i>${esc(m.name)} ${sharePct(m.share_pct)}</span>`).join("")}</div>`;
+  }
+
+  function poolPlanHtml(r, saved) {
+    const owner = r.members.find((m) => m.roof_owner) || r.members[0];
+    const w = r.what_if;
+    const payback = r.payback_years == null ? t("Over 25 years") : t("{n} years", { n: r.payback_years });
+    const wPayback = w.payback_years == null ? t("over 25 years") : t("{n} years", { n: w.payback_years });
+    const rows = r.members.map((m, i) => `<div class="fam">
+        <div class="fam-h"><span><i class="dot" style="background:${POOL_COLORS[i % POOL_COLORS.length]}"></i>${esc(m.name)}${m.roof_owner ? ` <span class="owner">${t("roof")}</span>` : ""}</span>
+          <b class="num">${sharePct(m.share_pct)}</b></div>
+        <div class="fam-g">
+          <div><span>${t("Pays")}</span><b class="num">${inr(m.pays)}</b></div>
+          <div><span>${t("Units a month")}</span><b class="num">${n0(m.credited_units_month)}</b></div>
+          <div><span>${t("Bill now → with solar")}</span><b class="num">${inr(m.bill_before_month)} → ${inr(m.bill_after_month)}</b></div>
+          <div><span>${t("Saves a month")}</span><b class="num good">${inr(m.saving_month)}</b></div>
+          <div><span>${t("Pays back in")}</span><b class="num">${paybackText(m)}</b></div>
+        </div></div>`).join("");
+    const wRows = r.members.map((m, i) => `<tr><td>${esc(m.name)}</td>
+        <td class="num">${inr(m.pays)}<br><span class="hint">${paybackText(m)}</span></td>
+        <td class="num">${inr(w.members[i].pays)}<br><span class="hint">${paybackText({ share: m.share, payback_years: w.members[i].payback_years })}</span></td></tr>`).join("");
+    const gain = r.extra_kw > 0
+      ? `<p class="note">${esc(t("Pooling puts {extra} kW more on {owner}'s roof than they would need alone, and brings solar to {n} more families.", { extra: r.extra_kw, owner: owner.name, n: r.families_added }))}</p>` : "";
+    return `
+      <div class="hero">
+        <div class="label">${t("Shared system")}</div>
+        <div class="big num">${r.system_kw} kW</div>
+        <div class="sub">${esc(t("{panels} panels of 550 W, making {units} units a year for {n} families.", { panels: r.panels, units: n0(r.yearly_generation_kwh), n: r.families }))}</div>
+      </div>
+      <div class="stats">
+        <div class="stat"><div class="label">${t("The group pays")}</div><div class="value num">${lakh(r.net_cost)}</div></div>
+        <div class="stat"><div class="label">${t("Group saves a month")}</div><div class="value good num">${inr(r.yearly_saving / 12)}</div></div>
+        <div class="stat"><div class="label">${t("Pays back in")}</div><div class="value num">${payback}</div></div>
+        <div class="stat"><div class="label">${t("Units a year")}</div><div class="value num">${n0(r.yearly_generation_kwh)}</div></div>
+        <div class="stat"><div class="label">${t("CO₂ avoided")}</div><div class="value num">${t("{n} t/yr", { n: r.co2_tonnes_per_year })}</div></div>
+        <div class="stat"><div class="label">${t("Families")}</div><div class="value num">${r.families}</div></div>
+      </div>
+      ${gain}
+      <h3 class="chart-title">${t("Each family's share")}</h3>
+      ${shareBar(r.members)}
+      <div class="fams">${rows}</div>
+      ${r.notes.map((x) => `<p class="note">${esc(x)}</p>`).join("")}
+      <div class="whatif">
+        <h3>${t("What support would change")}</h3>
+        <p>${esc(t(w.gbi_year
+          ? "Shared systems get no subsidy here, because the rules for them are not settled. With the PM Surya Ghar rate for housing societies ({rate} per kW) and Delhi's generation incentive, the group would pay {net} instead of {now}, and its money would come back in {wpb} instead of {pb}."
+          : "Shared systems get no subsidy here, because the rules for them are not settled. With the PM Surya Ghar rate for housing societies ({rate} per kW), the group would pay {net} instead of {now}, and its money would come back in {wpb} instead of {pb}.",
+          { rate: inr(w.rate_per_kw), net: lakh(w.net_cost), now: lakh(r.net_cost), wpb: wPayback, pb: payback.toLowerCase() }))}</p>
+        <div class="pool-scroll"><table class="pool-table">
+          <tr><th>${t("Family")}</th><th class="num">${t("Today: pays, and pays back in")}</th><th class="num">${t("With support")}</th></tr>
+          ${wRows}
+        </table></div>
+        <p class="hint">${t("A what-if that shows the case for equal support. It is not a promise of any subsidy.")}</p>
+      </div>
+      <details><summary>${t("Assumptions")}</summary><ul>${r.assumptions.map((a) => `<li>${esc(a)}</li>`).join("")}</ul></details>
+      ${r.inputs.state === "delhi" ? `<details><summary>${t("How to set up a shared system in Delhi")}</summary>
+        <ol class="steps-list">${POOL_STEPS.map((x) => `<li>${esc(t(x))}</li>`).join("")}</ol>
+        <p class="hint">${t("Rules change, so confirm each step with your electricity company. Delhi's rules: DERC (Group Net Metering and Virtual Net Metering for Renewable Energy) Guidelines, 2019, as amended.")}</p>
+      </details>` : ""}
+      ${r.rules ? `<details class="rules-wrap"><summary>${esc(t("Rules in {state}", { state: r.rules.name }))}</summary>${rulesHtml(r.rules)}</details>` : ""}
+      <div class="share-row">
+        ${saved ? "" : `<button type="button" id="pool-save" class="btn small">${t("Save this pool and get its link")}</button>`}
+        <button type="button" id="${saved ? "pp-print2" : "pool-print"}" class="btn small ghost">${t("Print the sharing agreement")}</button>
+        ${saved ? "" : `<button type="button" id="pool-wa" class="btn small ghost wa">${t("Share on WhatsApp")}</button>`}
+      </div>
+      <p id="pool-save-msg" class="hint" hidden></p>`;
+  }
+
+  function poolWhatsApp(r, name, link) {
+    return [
+      t("SuryaWatch solar pool: {name}", { name }),
+      t("{kw} kW shared by {n} families, {units} units a year", { kw: r.system_kw, n: r.families, units: n0(r.yearly_generation_kwh) }),
+      ...r.members.map((m) => t("{name}: {pct} share, pays {pays}, saves about {save} a month", { name: m.name, pct: sharePct(m.share_pct), pays: inr(m.pays), save: inr(m.saving_month) })),
+      link,
+    ].join("\n");
+  }
+
+  function wirePoolPlan(r, saved) {
+    if (!saved) {
+      $("pool-save").onclick = async () => {
+        const msg = $("pool-save-msg");
+        try {
+          const v = await api("/pools", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...lastPoolBody, lang: LANG }) });
+          safeSet(POOL_KEY, v.pool_id);
+          history.replaceState(null, "", `?pool=${v.pool_id}#pool`);
+          showPoolPage(v);
+        } catch (ex) { say(msg, ex.message); msg.hidden = false; }
+      };
+      $("pool-wa").onclick = () => shareWhatsApp(poolWhatsApp(r, lastPoolBody.name, t("Plan your own pool: {link}", { link: appLink("#pool") })));
+      $("pool-print").onclick = () => printAgreement(r, lastPoolBody.name);
+    } else {
+      $("pp-print2").onclick = () => printAgreement(r, poolView.name);
+    }
+  }
+
+  // ---- the agreement (a draft to print, fill in and have checked)
+  function agreementHtml(r, name) {
+    const owner = (r.members.find((m) => m.roof_owner) || r.members[0]).name;
+    const today = niceDate(todayStr(), { day: "numeric", month: "long", year: "numeric" });
+    const rows = r.members.map((m) => `<tr><td>${esc(m.name)}</td><td></td><td>${sharePct(m.share_pct)}</td><td>${inr(m.pays)}</td></tr>`).join("");
+    const signs = r.members.map((m) => `<tr><td>${esc(m.name)}</td><td></td><td></td><td></td></tr>`).join("");
+    const clauses = [
+      ["The system", t("{kw} kW of solar panels ({panels} panels) on the roof of {owner}. The families named below own it together, in the shares below.", { kw: r.system_kw, panels: r.panels, owner })],
+      ["Shares and money", t("Each family pays its share of the cost and receives the same share of the units, credited on its own electricity bill through virtual net metering.")],
+      ["Running costs", t("Cleaning, repairs and insurance are shared in the same proportions. The families clean the panels by turn and keep a record of turns and costs (SuryaWatch keeps one).")],
+      ["The roof", t("{owner} lets the pool use the roof, with access for cleaning and repairs, for the life of the system (about 25 years).", { owner })],
+      ["Changing shares, joining or leaving", t("Shares change only with every family's written agreement and the electricity company's approval, which may limit how often. A family that leaves is paid the agreed value of its share by the others or by a new family: what it paid, less an agreed amount for each year since installation.")],
+      ["Disagreements", t("The families first talk it through, then ask a neutral person (for example the RWA) to help them agree.")],
+    ];
+    return `
+      <h1>${t("Solar sharing agreement (draft)")}</h1>
+      <p>${esc(t("Pool: {name} · Prepared on {date} with SuryaWatch", { name, date: today }))}</p>
+      ${clauses.map(([h, p], i) => `<h2>${i + 1}. ${t(h)}</h2><p>${esc(p)}</p>${i === 1 ? `<table><tr><th>${t("Family")}</th><th>${t("Electricity account (CA) number")}</th><th>${t("Share")}</th><th>${t("Pays")}</th></tr>${rows}</table>` : ""}`).join("")}
+      <h2>${clauses.length + 1}. ${t("This is a draft")}</h2>
+      <p>${t("Have a lawyer check this draft before signing, and attach the electricity company's approval of the shares.")}</p>
+      <table class="sign"><tr><th>${t("Family")}</th><th>${t("Name of the person signing")}</th><th>${t("Signature")}</th><th>${t("Date")}</th></tr>${signs}</table>`;
+  }
+  function printAgreement(r, name) {
+    const box = $("pool-agreement");
+    box.innerHTML = agreementHtml(r, name);
+    box.hidden = false;
+    document.body.classList.add("print-agreement");
+    const done = () => { document.body.classList.remove("print-agreement"); box.hidden = true; window.removeEventListener("afterprint", done); };
+    window.addEventListener("afterprint", done);
+    window.print();
+    setTimeout(done, 1500);
+  }
+
+  // ---- a saved pool: shares, money, cleaning turns, this month's units and the record
+  async function openPool(id) {
+    try {
+      const v = await api(`/pools/${encodeURIComponent(id)}?lang=${LANG}`);
+      safeSet(POOL_KEY, v.pool_id);
+      showPoolPage(v);
+    } catch (ex) {
+      safeSet(POOL_KEY, null);
+      showPlanner();
+      say($("p-error"), ex.message); $("p-error").hidden = false;
+    }
+  }
+  function showPlanner() {
+    poolView = null;
+    $("pool-planner").hidden = false;
+    $("pool-page").hidden = true;
+  }
+  function showPoolPage(v) {
+    poolView = v;
+    $("pool-planner").hidden = true;
+    $("pool-page").hidden = false;
+    renderPoolPage(v);
+  }
+
+  function recText(e, names) {
+    const who = e.member != null ? names[e.member] : "";
+    if (e.kind === "payment") return t("{name} paid {amt} towards the system", { name: who, amt: inr(e.amount) });
+    if (e.kind === "expense") return t("{name} paid {amt} for a shared cost", { name: who, amt: inr(e.amount) });
+    if (e.kind === "cleaning") return t("{name} cleaned the panels", { name: who });
+    if (e.kind === "share_change") return t("Shares changed to {list}", { list: e.shares.map((s, i) => `${names[i]} ${Math.round(s * 100)}%`).join(", ") });
+    return t("Note");
+  }
+
+  function renderPoolPage(v) {
+    const r = v.plan, book = v.ledger;
+    const names = r.members.map((m) => m.name);
+    const started = niceDate(v.created.slice(0, 10), { day: "numeric", month: "short", year: "numeric" });
+    const money = book.members.map((m, i) => `<tr>
+        <td><i class="dot" style="background:${POOL_COLORS[i % POOL_COLORS.length]}"></i>${esc(m.name)}</td>
+        <td class="num">${sharePct(book.share_pcts[i])}</td><td class="num">${inr(m.paid)}</td><td class="num">${inr(m.cost_due)}</td>
+        <td class="num ${m.expense_balance > 0 ? "pos" : m.expense_balance < 0 ? "neg" : ""}">${m.expense_balance > 0 ? "+" : m.expense_balance < 0 ? "−" : ""}${inr(Math.abs(m.expense_balance))}</td></tr>`).join("");
+    const turns = book.members.map((m) => `<tr><td>${esc(m.name)}</td><td class="num">${m.cleanings}</td>
+        <td class="num">${m.last_cleaned ? niceDate(m.last_cleaned, { day: "numeric", month: "short" }) : "–"}</td></tr>`).join("");
+    const nowShares = book.members.map((m, i) => ({ name: m.name, share_pct: book.share_pcts[i] }));
+    const month = v.month
+      ? `<p>${esc(t("{units} units made so far this month ({days} days with readings), credited by share:", { units: units1(v.month.units), days: v.month.days }))}</p>
+         <div class="pool-scroll"><table class="pool-table"><tr><th>${t("Family")}</th><th class="num">${t("Share")}</th><th class="num">${t("Units this month")}</th></tr>
+         ${v.month.per_member.map((u, i) => `<tr><td>${esc(names[i])}</td><td class="num">${sharePct(book.share_pcts[i])}</td><td class="num">${units1(u)}</td></tr>`).join("")}</table></div>
+         <p class="hint"><a href="${esc(appLink(`?system=${v.system_id}#watch`))}">${t("Open the pool's rooftop in Watch")}</a></p>`
+      : `<p class="hint">${t("Link the pool's rooftop from Watch to see each family's units every month.")}</p>
+         <div class="search-row"><input id="pp-sys" type="text" placeholder="${esc(t("Watch link or system ID"))}" autocomplete="off">
+         <button type="button" id="pp-link" class="btn ghost">${t("Link")}</button></div><p id="pp-link-msg" class="error" hidden></p>`;
+    const events = v.events.slice().reverse().map((e) => `<li><span class="when">${niceDate(e.date, { day: "numeric", month: "short" })}</span>
+        <span>${esc(recText(e, names))}${e.note ? ` · <span class="hint">${esc(e.note)}</span>` : ""}</span>
+        </li>`).join("");
+    const famOptions = names.map((n, i) => `<option value="${i}">${esc(n)}</option>`).join("");
+    $("pool-page").innerHTML = `
+      <div class="card pool-head">
+        <div class="dash-title"><h2>${esc(v.name)}</h2>
+          <p class="hint">${esc(t("{kw} kW · {n} families · started {date}", { kw: r.system_kw, n: r.families, date: started }))}</p></div>
+        <div class="dash-actions">
+          <button type="button" id="pp-copy" class="btn small ghost">${t("Copy link")}</button>
+          <button type="button" id="pp-wa" class="btn small ghost wa">${t("Send on WhatsApp")}</button>
+          <button type="button" id="pp-print" class="btn small ghost">${t("Print the sharing agreement")}</button>
+          <button type="button" id="pp-new" class="btn small ghost">${t("Plan another pool")}</button>
+        </div>
+      </div>
+      ${v.warnings.map((x) => `<p class="note">${esc(x)}</p>`).join("")}
+      <div class="dash-grid">
+        <section class="card"><h2>${t("Who has paid what")}</h2>
+          ${shareBar(nowShares)}
+          <div class="pool-scroll"><table class="pool-table">
+            <tr><th>${t("Family")}</th><th class="num">${t("Share")}</th><th class="num">${t("Paid")}</th><th class="num">${t("Still to pay")}</th><th class="num">${t("Shared costs")}</th></tr>
+            ${money}</table></div>
+          <p class="hint">${t("Shared costs: + means the others owe this family, − means this family owes the others.")}</p>
+        </section>
+        <section class="card"><h2>${t("Whose turn to clean")}</h2>
+          <p class="turn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14"/></svg>
+            ${esc(t("Next to clean: {name}", { name: names[book.next_cleaner] }))}</p>
+          <button type="button" id="pp-cleaned" class="btn small">${esc(t("{name} cleaned today", { name: names[book.next_cleaner] }))}</button>
+          <div class="pool-scroll"><table class="pool-table" style="margin-top:12px">
+            <tr><th>${t("Family")}</th><th class="num">${t("Cleanings")}</th><th class="num">${t("Last time")}</th></tr>${turns}</table></div>
+        </section>
+      </div>
+      <section class="card"><h2>${t("This month's units")}</h2>${month}</section>
+      <section class="card rec-form"><h2>${t("Add to the record")}</h2>
+        <div class="field-row">
+          <label class="field">${t("What")}<select id="rec-kind">${Object.entries(REC_KINDS).map(([k, l]) => `<option value="${k}">${t(l)}</option>`).join("")}</select></label>
+          <label class="field" id="rec-fam-box">${t("Family")}<select id="rec-fam">${famOptions}</select></label>
+        </div>
+        <div class="field-row">
+          <label class="field" id="rec-amt-box">${t("Amount (₹)")}<input id="rec-amt" type="number" min="1" step="1" inputmode="numeric"></label>
+          <label class="field">${t("Date")}<input id="rec-date" type="date" value="${todayStr()}" max="${todayStr()}"></label>
+        </div>
+        <div id="rec-shares-box" hidden><p class="hint">${t("New shares in % (they must add up to 100):")}</p>
+          <div class="rec-shares">${names.map((n, i) => `<label class="field">${esc(n)}<input type="number" min="0" max="100" step="1" data-share="${i}" value="${book.share_pcts[i]}"></label>`).join("")}</div></div>
+        <label class="field">${t("Note (optional)")}<input id="rec-note" maxlength="200"></label>
+        <p id="rec-error" class="error" role="alert" hidden></p>
+        <button type="button" id="rec-save" class="btn primary" style="margin-top:12px">${t("Add to the record")}</button>
+      </section>
+      <section class="card"><h2>${t("The record")}</h2>
+        ${events ? `<ul class="rec-list">${events}</ul>` : `<p class="hint">${t("Nothing recorded yet. Add payments, shared costs and cleanings here, so every family sees the same numbers.")}</p>`}
+      </section>
+      <section class="card result"><h2>${t("The pool plan")}</h2>${poolPlanHtml(r, true)}</section>`;
+
+    const link = appLink(`?pool=${v.pool_id}#pool`);
+    $("pp-copy").onclick = async () => {
+      try { await navigator.clipboard.writeText(link); $("pp-copy").textContent = t("Link copied"); } catch (_) { prompt(t("Copy this link"), link); }
+      setTimeout(() => { $("pp-copy").textContent = t("Copy link"); }, 2000);
+    };
+    $("pp-wa").onclick = () => shareWhatsApp(poolWhatsApp(r, v.name, t("Our pool's page: {link}", { link })));
+    $("pp-print").onclick = () => printAgreement(r, v.name);
+    $("pp-new").onclick = () => { safeSet(POOL_KEY, null); history.replaceState(null, "", location.pathname + "#pool"); showPlanner(); };
+    $("pp-cleaned").onclick = () => addRecord({ kind: "cleaning", member: book.next_cleaner });
+    if ($("pp-link")) {
+      $("pp-link").onclick = async () => {
+        const msg = $("pp-link-msg");
+        msg.hidden = true;
+        try {
+          showPoolPage(await api(`/pools/${v.pool_id}/link`, { method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ system_id: $("pp-sys").value, lang: LANG }) }));
+        } catch (ex) { say(msg, ex.message); msg.hidden = false; }
+      };
+    }
+    const kindSel = $("rec-kind");
+    const syncKind = () => {
+      const k = kindSel.value;
+      $("rec-fam-box").hidden = !["payment", "expense", "cleaning"].includes(k);
+      $("rec-amt-box").hidden = !["payment", "expense"].includes(k);
+      $("rec-shares-box").hidden = k !== "share_change";
+    };
+    kindSel.onchange = syncKind;
+    syncKind();
+    $("rec-save").onclick = () => {
+      const k = kindSel.value;
+      const body = { kind: k, date: $("rec-date").value || todayStr(), note: $("rec-note").value };
+      if (["payment", "expense", "cleaning"].includes(k)) body.member = +$("rec-fam").value;
+      if (["payment", "expense"].includes(k)) body.amount = parseFloat($("rec-amt").value);
+      if (k === "share_change") body.shares = [...document.querySelectorAll("[data-share]")].map((x) => parseFloat(x.value) || 0);
+      addRecord(body);
+    };
+    wirePoolPlan(r, true);
+  }
+
+  async function addRecord(body) {
+    const err = $("rec-error");
+    if (err) err.hidden = true;
+    try {
+      showPoolPage(await api(`/pools/${poolView.pool_id}/events`, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...body, lang: LANG }) }));
+    } catch (ex) { if (err) { say(err, ex.message); err.hidden = false; } }
+  }
+
+  $("p-open").onclick = () => {
+    const raw = $("p-open-id").value.trim();
+    const m = raw.match(/pool=([a-f0-9]{6,20})/) || raw.match(/^([a-f0-9]{6,20})$/);
+    if (!m) { say($("p-error"), "Paste the pool's link or its ID."); $("p-error").hidden = false; return; }
+    openPool(m[1]);
+  };
+
+  function initPool() {
+    renderMembers();
+    const fromUrl = new URLSearchParams(location.search).get("pool");
+    const id = fromUrl || safeGet(POOL_KEY);
+    if (id && API) openPool(id);
+  }
+
   // ------------------------------------------------------------------ English | हिंदी switch
   const ORIG_TEXT = new WeakMap(), ORIG_ATTR = new WeakMap(), ATTRS = ["placeholder", "aria-label", "title"];
   const REV = Object.fromEntries(Object.entries(HI).filter(([k]) => !k.includes("{")).map(([k, v]) => [v, k]));
@@ -1512,6 +2014,10 @@
     if (impactData) renderImpact(impactData);
     if (reportData && !$("view-report").hidden) renderReport(reportData);
     renderReview();
+    renderMembers();
+    if (stateHintOn) onStateChange(lastFromMap);
+    if (poolView) openPool(poolView.pool_id);
+    else if (lastPoolBody) runPoolPlan(lastPoolBody).catch(() => { /* keep the old result */ });
   }
   $("lang-btn").onclick = () => setLang(LANG === "hi" ? "en" : "hi");
 
@@ -1552,5 +2058,6 @@
   initReportPeriod();
   initMap();
   initWatch();
+  initPool();
   showTab(tabFromHash());
 })();

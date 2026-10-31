@@ -31,6 +31,7 @@ Built for **Environmental Hacks 2026** (WeMakeDevs × AWS), **Track 03: Waste an
 | **Plan** | A home without solar | Draw the roof on a satellite map, enter monthly units (or read them from a bill photo). Get the system size in whole 550 W panels, cost after subsidies, monthly benefit, payback, 25-year benefit and CO₂ avoided. |
 | **Watch** | A home with solar | Photograph the inverter. AI reads it. SuryaWatch compares what you made with what that day's sunlight allowed, takes out the haze, and says: working well, smog day, clean panels, possible fault, or area-wide dip. |
 | **Installer report** | Owner and installer | A printable two-page A4 report for any period: performance, promised vs actual units, fault messages, cleanings and clear requests for the installer. Shareable as a link. |
+| **Pool** | Families who can't go solar alone | Two to six families share one sunny roof. SuryaWatch sizes the system, splits the cost and the units fairly (by use, by money, equally, or the split that saves the group the most), and keeps a shared record of payments, costs and cleaning turns. Each family's share is credited on its own bill through virtual net metering. |
 | **Impact** | Everyone | Live public totals: rooftops watched, units made, CO₂ avoided, smog days explained, faults caught, roofs planned. Totals only, never personal data. |
 
 ## Features
@@ -39,11 +40,11 @@ Built for **Environmental Hacks 2026** (WeMakeDevs × AWS), **Track 03: Waste an
 
 - **Find your roof using a satellite map.** Search by address, use your current location or draw your roof on the map to calculate its area automatically.
 - **Read your electricity bill with AI.** Upload a Photo, and Amazon Bedrock identifies the monthly units, electricity provider (DISCOM), and sanctioned load in your bill. Your bill's photo is not stored, and your name, address, account number, and other personal details are not scanned.
-- Real subsidy rules:
-  - PM Surya Ghar central subsidy.
-  - Delhi Solar Policy 2024 capital subsidy and generation incentive.
-  - DERC slab tariff and Delhi's free 200 units.
-  - Net metering.
+- **State rules for Delhi, Uttar Pradesh, Haryana and Punjab.** SuryaWatch picks the state from the map (or from the electricity company on a bill photo) and applies that state's:
+  - tariff slabs and free-unit schemes (Delhi's free 200 units, Punjab's free 300 units),
+  - state subsidy on top of PM Surya Ghar (Delhi ₹10,000/kW up to ₹30,000; UP ₹15,000/kW up to ₹30,000; Haryana by family income; none in Punjab),
+  - Delhi's generation incentive.
+- **Rules in your state:** a card with the subsidy, free electricity, tariff, net metering rules, how to apply, the electricity companies, and the laws and schemes behind them, each with its source. Other states get only the central subsidy, and the app says so.
 - **Compare your estimated monthly Solar generation with your electricity usage.** You can also look at the assumptions behind your calculations and the nine-step process to apply for PM Surya Ghar.
 - **Share your solar plan on WhatsApp** or select **We installed this** to begin tracking your rooftop. SuryaWatch then uses the plan's estimated yearly generation as a target to compare with your system's performance to monitor its production.
 
@@ -62,6 +63,16 @@ Built for **Environmental Hacks 2026** (WeMakeDevs × AWS), **Track 03: Waste an
 - **Cleaning effect** (before vs after a cleaning) and a green **day-by-day calendar**.
 - **Evening email alerts** at 7:30 PM IST: dust (with the best day to clean), faults, smog days, no reading yet, and warnings for heavy smog or rain tomorrow.
 - **Ask SuryaWatch:** a helper on Amazon Bedrock that answers questions in English or Hindi using the user's own numbers and checked scheme facts.
+
+**Pool (Solar Pooling)**
+- Plan one system for 2 to 6 families on one roof, such as the floors of a builder-floor house, or neighbours where only one roof gets full sun.
+- Four ways to split: by each family's use, by money put in, equal shares, or **best saving for the group**. That one searches every split, in quarter-panel steps, for the one that saves the most on the state's slab tariff and free units.
+- Works in all four states. Outside Delhi it warns that virtual net metering for neighbours is not confirmed yet, so the families should get it in writing first.
+- Each family sees its share, what it pays, its units a month, its bill before and after, and its payback.
+- **What support would change:** a side-by-side what-if with the PM Surya Ghar housing-society rate (₹18,000 per kW) and Delhi's generation incentive, because no subsidy is assumed for shared systems today.
+- A saved pool gets its own link with a **fair-share record**: payments towards the cost, shared costs split by share, whose turn it is to clean, and share changes. It warns when there are more than the two changes a year proposed in DERC's 2025 draft amendment.
+- Link the pool to its Watch rooftop to see each family's units every month.
+- A step-by-step setup checklist for virtual net metering in Delhi, and a **printable sharing agreement** (a draft for a lawyer to check).
 
 **Everywhere**
 - **English | हिंदी** switch for the whole app, including results, forecasts, reports and WhatsApp text.
@@ -214,6 +225,13 @@ All routes are served by one Lambda behind API Gateway and return JSON.
 | POST | `/systems/{id}/alerts/test` | Run today's check now |
 | POST | `/ask` | Ask SuryaWatch (English or Hindi) |
 | GET | `/impact` | Public totals |
+| POST | `/pools/plan` | Solar Pooling: size and split one system among 2 to 6 families |
+| POST | `/pools` | Save a pool |
+| GET | `/pools/{id}?lang=` | A pool: plan, fair-share record and this month's units |
+| POST | `/pools/{id}/events` | Record a payment, shared cost, cleaning, share change or note |
+| POST | `/pools/{id}/link` | Link the pool to its Watch rooftop |
+| GET | `/states` | States with their own solar rules in SuryaWatch |
+| GET | `/states/{key}` | A state's tariff, subsidies, metering rules and laws (`?lang=hi&kw=3.3&income=1.8_to_3`) |
 
 ## Project structure
 
@@ -229,6 +247,8 @@ backend/        Lambda code (standard library Python)
   neighbours.py   neighbourhood check
   report.py       installer report
   impact.py       public totals
+  pool.py         Solar Pooling: shares, cost split, best split, fair-share record
+  states.py       state rules: tariffs, free units, subsidies, incentives, laws (Delhi, UP, Haryana, Punjab)
   reader.py       Bedrock: inverter displays and bills
   assistant.py    Bedrock: Ask SuryaWatch
   alerts.py       SNS email alerts
@@ -248,12 +268,14 @@ template.yaml   AWS SAM template
 python -m unittest discover -s tests
 ```
 
-103 tests cover:
+144 tests cover:
 
 - the solar engine and planner, including the subsidy maths,
 - the daily results and Hindi messages,
 - photo and bill parsing,
 - the promise, outlook, dust, neighbourhood, report and impact features,
+- Solar Pooling: shares that add up to 100%, cost splits to the rupee, the best split, the record and share changes,
+- state rules: each state's slabs and free units, state subsidies (Haryana by income), and the rules card in Hindi,
 - the evening email check.
 
 ## Data sources and assumptions
@@ -263,8 +285,11 @@ python -m unittest discover -s tests
 | [Open-Meteo](https://open-meteo.com) forecast and air-quality APIs | Measured and forecast sunlight on tilted panels, cloud, temperature, rain, PM2.5, AQI, aerosol optical depth |
 | [NASA POWER](https://power.larc.nasa.gov) | Long-term monthly sunlight for planning |
 | PM Surya Ghar (PIB, March 2025) | ₹30,000/kW for the first 2 kW and ₹18,000 for the 3rd kW, capped at ₹78,000 |
-| Delhi Solar Policy 2024 | ₹2,000/kW capital subsidy (up to ₹10,000). Generation incentive of ₹3/unit (up to 3 kW) or ₹2/unit (3–10 kW) for 5 years |
+| Delhi Cabinet decision (May 2025) and Delhi Solar Policy 2024 | State top-up of ₹10,000/kW (up to ₹30,000). Generation incentive of ₹3/unit (up to 3 kW) or ₹2/unit (3–10 kW) for 5 years |
 | DERC tariff and the Delhi power subsidy | Energy slabs; up to 200 units a month free, 50% off (up to ₹800) for 201–400 |
+| UP Solar Energy Policy 2022; UPERC tariff (unchanged for 2026-27) | ₹15,000/kW state subsidy (up to ₹30,000); urban slabs ₹5.50 / ₹6 / ₹6.50 / ₹7 |
+| Haryana state help under PM Surya Ghar; HERC tariff 2025-26 (kept for 2026-27) | ₹50,000 below ₹1.8 lakh income, ₹10,000/kW (up to ₹20,000) for ₹1.8–3 lakh; two slab tables either side of 100 units |
+| Punjab free power scheme; PSERC tariff 2026-27 | 300 units a month free, every unit billed above that; ₹4.25 (0–300) and ₹7.05 (above 300) for a 2–7 kW load |
 | CEA CO₂ baseline database (FY 2023-24) | 0.727 kg CO₂ per unit |
 | pv magazine India (IIT Bombay rooftop, 2021) | Starting dust rate of 0.4% per day |
 

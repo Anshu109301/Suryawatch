@@ -63,6 +63,32 @@ TEXT = {
         "as.cost": "Installed cost ₹{cost} per kW before subsidy (get vendor quotes)",
         "as.tariff": "DERC energy slabs only; PPAC, fixed charges and tax not included (real savings are usually higher)",
         "as.export": "Surplus units credited at ₹{rate} each",
+        # ---- solar pooling
+        "pool.free": "{name} uses {n} units or less a month, so {state} already makes their energy charge ₹0. Their "
+                     "share mostly earns surplus credit, so a smaller share may suit them.",
+        "pool.surplus": "{name} gets more units than they use. Extra units earn only about ₹{rate} each, so consider a "
+                        "smaller share for them.",
+        "pool.slow": "{name}'s share takes over 12 years to pay back. Check their usage, or lower their share.",
+        "pool.none": "{name} would save almost nothing from solar units, so the best split gives them no share. They can "
+                     "still join as the roof host or later.",
+        "pool.short": "The families have listed ₹{raised}, but the system costs ₹{net}. Raise ₹{gap} more, or plan a "
+                      "smaller system.",
+        "pool.over": "The families have listed ₹{raised}, more than the ₹{net} the system costs. Shares follow these "
+                     "amounts, and each family pays its share of ₹{net}.",
+        "pool.roof": "The shared roof, not the families' usage, limits the system size.",
+        "pool.cap": "SuryaWatch plans pools up to {kw} kW. Bigger shared systems are usually housing-society projects.",
+        "pool.as.vnm": "Each family's share of the units is credited on its own electricity bill through virtual net "
+                       "metering (DERC guidelines). Nothing is wired between homes.",
+        "pool.as.subsidy": "No subsidy assumed: whether a shared system qualifies for PM Surya Ghar or {state} subsidies "
+                           "must be confirmed with your electricity company.",
+        "pool.as.vnm_other": "Pooling needs virtual net metering, so each family's share is credited on its own bill. We "
+                             "could not confirm that homes in {state} can use it yet: get it in writing from your "
+                             "electricity company before anyone pays.",
+        "pool.as.subsidy_given": "Subsidy of ₹{rs} included, as entered by the families. Get it confirmed in writing by "
+                                 "your electricity company.",
+        "pool.as.gbi": "The Delhi generation incentive is not included.",
+        "pool.changes": "{n} share changes are recorded in financial year {fy}. A 2025 DERC draft amendment proposes "
+                        "allowing at most two a year, so check with your electricity company.",
     },
     "hi": {
         "no_data.title": "अभी कोई रीडिंग नहीं",
@@ -118,6 +144,32 @@ TEXT = {
         "as.cost": "सब्सिडी से पहले लगाने की लागत ₹{cost} प्रति kW (वेंडरों से कोटेशन लें)",
         "as.tariff": "सिर्फ़ DERC के ऊर्जा स्लैब; PPAC, फ़िक्स्ड चार्ज और टैक्स शामिल नहीं (असल बचत आमतौर पर ज़्यादा होती है)",
         "as.export": "अतिरिक्त यूनिट ₹{rate} प्रति यूनिट के हिसाब से क्रेडिट",
+        # ---- solar pooling
+        "pool.free": "{name} हर महीने {n} यूनिट या उससे कम इस्तेमाल करते हैं, इसलिए {state} में उनका ऊर्जा शुल्क पहले से ₹0 है। "
+                     "उनके हिस्से से ज़्यादातर अतिरिक्त बिजली का क्रेडिट ही मिलेगा, इसलिए उनके लिए छोटा हिस्सा बेहतर रहेगा।",
+        "pool.surplus": "{name} को उनकी खपत से ज़्यादा यूनिट मिलती हैं। अतिरिक्त यूनिट पर सिर्फ़ लगभग ₹{rate} मिलते हैं, इसलिए "
+                        "उनका हिस्सा छोटा करने पर विचार करें।",
+        "pool.slow": "{name} के हिस्से का पैसा वसूल होने में 12 साल से ज़्यादा लगेंगे। उनकी खपत जाँचें या उनका हिस्सा कम करें।",
+        "pool.none": "{name} को सोलर यूनिट से लगभग कोई बचत नहीं होगी, इसलिए सबसे अच्छे बँटवारे में उनका कोई हिस्सा नहीं है। "
+                     "वे छत देने वाले के रूप में या बाद में जुड़ सकते हैं।",
+        "pool.short": "परिवारों ने ₹{raised} लिखे हैं, पर सिस्टम की लागत ₹{net} है। ₹{gap} और जुटाएँ, या छोटा सिस्टम चुनें।",
+        "pool.over": "परिवारों ने ₹{raised} लिखे हैं, जो सिस्टम की लागत ₹{net} से ज़्यादा है। हिस्से इन्हीं रकमों के अनुपात में "
+                     "हैं, और हर परिवार ₹{net} में से अपना हिस्सा देगा।",
+        "pool.roof": "सिस्टम का आकार परिवारों की खपत से नहीं, साझा छत की जगह से तय हुआ है।",
+        "pool.cap": "SuryaWatch {kw} kW तक के साझा सिस्टम की योजना बनाता है। इससे बड़े साझा सिस्टम आमतौर पर हाउसिंग सोसाइटी "
+                    "के प्रोजेक्ट होते हैं।",
+        "pool.as.vnm": "हर परिवार के हिस्से की यूनिट वर्चुअल नेट मीटरिंग (DERC दिशानिर्देश) से उसके अपने बिजली बिल में जुड़ती "
+                       "हैं। घरों के बीच कोई तार नहीं जोड़ा जाता।",
+        "pool.as.subsidy": "कोई सब्सिडी नहीं मानी गई: साझा सिस्टम को PM सूर्य घर या {state} की सब्सिडी मिलेगी या नहीं, यह "
+                           "अपनी बिजली कंपनी से पक्का करें।",
+        "pool.as.vnm_other": "पूल के लिए वर्चुअल नेट मीटरिंग चाहिए, ताकि हर परिवार का हिस्सा उसके अपने बिल में जुड़े। हम "
+                             "पक्का नहीं कर पाए कि {state} में घर अभी इसका इस्तेमाल कर सकते हैं: किसी के पैसे देने से पहले "
+                             "अपनी बिजली कंपनी से लिखित में लें।",
+        "pool.as.subsidy_given": "परिवारों के बताए अनुसार ₹{rs} की सब्सिडी शामिल है। इसे अपनी बिजली कंपनी से लिखित में "
+                                 "पक्का करवाएँ।",
+        "pool.as.gbi": "दिल्ली का उत्पादन प्रोत्साहन शामिल नहीं है।",
+        "pool.changes": "वित्त वर्ष {fy} में हिस्सों में {n} बदलाव दर्ज हैं। DERC के 2025 के प्रस्तावित संशोधन में साल में "
+                        "ज़्यादा से ज़्यादा दो बदलाव की बात है, इसलिए अपनी बिजली कंपनी से पूछ लें।",
     },
 }
 

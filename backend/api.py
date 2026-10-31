@@ -16,6 +16,13 @@ Routes
     POST /systems/{id}/alerts/test            send today's check right now
     POST /ask                                 helper: questions in English or Hindi (Amazon Bedrock)
     POST /bill                                read units, load and DISCOM from a bill photo (not stored)
+    POST /pools/plan                          Solar Pooling: size and split one system among 2-6 families
+    POST /pools                               save a pool (returns its page)
+    GET  /pools/{id}                          a pool: plan, fair-share record and this month's units
+    POST /pools/{id}/events                   record a payment, expense, cleaning, share change or note
+    POST /pools/{id}/link                     link the pool to its Watch system
+    GET  /states                              states with their own solar rules in SuryaWatch
+    GET  /states/{key}?lang=&kw=&income=      a state's tariff, subsidies, metering rules and laws
 """
 from __future__ import annotations
 
@@ -32,9 +39,11 @@ import daily_check
 import dust
 import impact
 import planner
+import pool
 import reader
 import report
 import solar
+import states
 import store
 import watch
 import weather
@@ -221,6 +230,36 @@ def impact_totals(_e, params, _m):
     return impact.impact(include_demo=str(params.get("demo", "")).lower() in ("1", "true", "yes"))
 
 
+def pool_plan(event, _p, _m):
+    return pool.plan(body_of(event))
+
+
+def pool_create(event, _p, _m):
+    return pool.create(body_of(event))
+
+
+def pool_view(_e, params, m):
+    return pool.view(m["pid"], params.get("lang") or "en")
+
+
+def pool_event(event, _p, m):
+    return pool.add_event(m["pid"], body_of(event))
+
+
+def pool_link(event, _p, m):
+    req = body_of(event)
+    return pool.link_system(m["pid"], req.get("system_id"), req.get("lang"))
+
+
+def state_list(_e, _p, _m):
+    return {"states": states.summary(), "checked": states.CHECKED}
+
+
+def state_rules(_e, p, m):
+    kw = num(p, "kw", None, 0.5, 30) if p.get("kw") not in (None, "") else None
+    return states.view(m["key"], p.get("lang"), kw=kw, income=p.get("income"))
+
+
 def ask(event, _p, _m):
     req = body_of(event)
     ctx = req.get("context") if isinstance(req.get("context"), dict) else {}
@@ -228,6 +267,7 @@ def ask(event, _p, _m):
 
 
 SID = r"(?P<sid>[a-z0-9]{1,20})"
+PID = r"(?P<pid>[a-z0-9]{1,20})"
 ROUTES = [
     ("GET", r"/health", health),
     ("POST", r"/plan", make_plan),
@@ -248,6 +288,13 @@ ROUTES = [
     ("POST", r"/ask", ask),
     ("POST", r"/bill", read_bill),
     ("GET", r"/impact", impact_totals),
+    ("POST", r"/pools/plan", pool_plan),
+    ("POST", r"/pools", pool_create),
+    ("GET", rf"/pools/{PID}", pool_view),
+    ("POST", rf"/pools/{PID}/events", pool_event),
+    ("POST", rf"/pools/{PID}/link", pool_link),
+    ("GET", r"/states", state_list),
+    ("GET", r"/states/(?P<key>[a-z]{2,10})", state_rules),
 ]
 
 
@@ -264,7 +311,7 @@ def handler(event, _context):
         return respond(404, {"error": f"No route for {method} {path}"})
     try:
         return respond(200, fn(event, event.get("queryStringParameters") or {}, m.groupdict()))
-    except watch.NotFound as exc:
+    except (watch.NotFound, pool.NotFound) as exc:
         return respond(404, {"error": str(exc)})
     except (BadRequest, ValueError) as exc:
         return respond(400, {"error": str(exc)})

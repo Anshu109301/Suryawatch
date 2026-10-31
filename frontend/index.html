@@ -23,6 +23,7 @@
         <nav class="tabs" role="tablist">
           <button role="tab" id="tab-plan" aria-controls="view-plan" aria-selected="true">Plan</button>
           <button role="tab" id="tab-watch" aria-controls="view-watch" aria-selected="false">Watch</button>
+          <button role="tab" id="tab-pool" aria-controls="view-pool" aria-selected="false">Pool</button>
           <button role="tab" id="tab-impact" aria-controls="view-impact" aria-selected="false">Impact</button>
         </nav>
         <button type="button" id="lang-btn" class="lang-btn" lang="hi" data-dyn aria-label="हिंदी में देखें">हिंदी</button>
@@ -69,9 +70,17 @@
                 <select id="area-unit" aria-label="Area unit"><option value="sqft">sq ft</option><option value="m2">m²</option></select></span>
             </label>
             <label class="field">State
-              <select id="state"><option value="delhi">Delhi</option><option value="other">Other state</option></select>
+              <select id="state"><option value="delhi">Delhi</option><option value="up">Uttar Pradesh</option><option value="haryana">Haryana</option><option value="punjab">Punjab</option><option value="other">Other state</option></select>
             </label>
           </div>
+          <p class="hint" id="state-hint">SuryaWatch picks the state from the map. Change it if it's wrong.</p>
+          <label class="field" id="income-field" hidden>Family income a year (Haryana's subsidy depends on it)
+            <select id="income">
+              <option value="">Above ₹3 lakh, or I'd rather not say</option>
+              <option value="1.8_to_3">₹1.8 lakh to ₹3 lakh</option>
+              <option value="below_1.8">Below ₹1.8 lakh (Antyodaya)</option>
+            </select>
+          </label>
           <p class="hint">Enter the whole roof. SuryaWatch counts about 70% of it for panels, leaving room for the water tank, stairs and edges.</p>
 
           <fieldset class="field usage-field">
@@ -235,6 +244,84 @@
       </div>
     </section>
 
+    <!-- =============================================================== POOL (shared solar) -->
+    <section id="view-pool" role="tabpanel" aria-labelledby="tab-pool" hidden>
+      <div class="intro">
+        <h1>Share one solar system</h1>
+        <p>Three or four families, one sunny roof. Split the cost and the bill savings fairly, with each family's share credited on its own electricity bill.</p>
+      </div>
+
+      <div id="pool-planner" class="plan-grid">
+        <form id="pool-form" class="card" novalidate>
+          <h2><span class="step">1</span> The shared roof</h2>
+          <div class="map-tools">
+            <button type="button" id="p-from-plan" class="btn small ghost">Use the roof from Plan</button>
+            <button type="button" id="p-my" class="btn small ghost">Use my location</button>
+          </div>
+          <div class="field-row" style="margin-top:12px">
+            <label class="field">Location (latitude, longitude)<input id="p-loc" placeholder="28.7041, 77.1025" inputmode="decimal"></label>
+            <label class="field">Roof area
+              <span class="with-unit"><input id="p-area" type="number" min="1" step="1" inputmode="decimal">
+                <select id="p-area-unit" aria-label="Area unit"><option value="sqft">sq ft</option><option value="m2">m²</option></select></span>
+            </label>
+          </div>
+          <div class="field-row">
+            <label class="field">State
+              <select id="p-state"><option value="delhi">Delhi</option><option value="up">Uttar Pradesh</option><option value="haryana">Haryana</option><option value="punjab">Punjab</option><option value="other">Other state</option></select>
+            </label>
+            <label class="field">Name of the pool<input id="p-name" value="Our solar pool" maxlength="60"></label>
+          </div>
+          <p class="hint">Not sure of the location? Long-press the building in Google Maps and paste the numbers.</p>
+
+          <h2><span class="step">2</span> The families</h2>
+          <p class="hint">Add each family with its own electricity connection, and its monthly units from the bill. Mark whose roof it is.</p>
+          <div id="p-members" class="p-members" data-dyn></div>
+          <button type="button" id="p-add" class="btn small ghost">Add a family</button>
+
+          <h2><span class="step">3</span> How to share</h2>
+          <div class="seg seg-wrap" role="radiogroup" aria-label="How to share">
+            <label><input type="radio" name="p-split" value="best" checked> Best saving for the group</label>
+            <label><input type="radio" name="p-split" value="usage"> By each family's use</label>
+            <label><input type="radio" name="p-split" value="money"> By money put in</label>
+            <label><input type="radio" name="p-split" value="equal"> Equal shares</label>
+          </div>
+          <p class="hint" id="p-split-hint"></p>
+
+          <details class="advanced">
+            <summary>Advanced assumptions</summary>
+            <label class="field">Installed cost per kW before subsidy (₹)
+              <input id="p-cost" type="number" min="20000" step="1000" value="60000" inputmode="numeric">
+            </label>
+            <label class="field">Subsidy promised to the pool in writing (₹, optional)
+              <input id="p-subsidy" type="number" min="0" step="1000" placeholder="0" inputmode="numeric">
+            </label>
+            <label class="field">Share of the roof that can hold panels (%)
+              <input id="p-usable" type="number" min="30" max="100" step="5" value="70" inputmode="numeric">
+            </label>
+          </details>
+
+          <p id="p-error" class="error" role="alert" hidden></p>
+          <button type="submit" id="p-btn" class="btn primary wide">Plan the pool</button>
+          <div class="open-existing">
+            <label class="field" for="p-open-id">Already have a pool? Paste its link or ID</label>
+            <div class="search-row">
+              <input id="p-open-id" type="text" placeholder="e.g. 60a037a75b" autocomplete="off">
+              <button type="button" id="p-open" class="btn ghost">Open</button>
+            </div>
+          </div>
+        </form>
+
+        <section id="pool-result" class="card result" aria-live="polite">
+          <div class="empty">
+            <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M6 54V30l12-9 12 9v24M34 54V36l12-9 12 9v18M2 54h60"/><rect x="10" y="14" width="16" height="5" rx="1"/><circle cx="50" cy="12" r="5"/></svg>
+            <p>Your pool plan appears here.</p>
+          </div>
+        </section>
+      </div>
+
+      <div id="pool-page" hidden></div>
+    </section>
+
     <!-- =============================================================== IMPACT (public) -->
     <section id="view-impact" role="tabpanel" aria-labelledby="tab-impact" hidden>
       <div class="intro">
@@ -269,10 +356,13 @@
       </div>
       <article id="report-doc" class="report card" aria-live="polite"></article>
     </section>
+
+    <!-- =============================================================== POOL SHARING AGREEMENT (print only) -->
+    <article id="pool-agreement" class="agreement" hidden></article>
   </main>
 
   <footer class="wrap foot">
-    <p>Sunlight: Open-Meteo and NASA POWER. Subsidies: PM Surya Ghar and Delhi Solar Policy 2024. Estimates only; get vendor quotes before you buy.</p>
+    <p>Sunlight: Open-Meteo and NASA POWER. Subsidies: PM Surya Ghar and the state rules of Delhi, Uttar Pradesh, Haryana and Punjab (checked October 2026). Estimates only; get vendor quotes before you buy.</p>
     <p>Built on AWS for Environmental Hacks 2026.</p>
     <p id="server-line" class="hint" hidden>Server: <span id="server-url" data-dyn></span> · <button type="button" id="server-change" class="link-btn">Change</button></p>
   </footer>

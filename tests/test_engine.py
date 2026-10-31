@@ -80,8 +80,9 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(planner.central_subsidy(2), 60000)
         self.assertEqual(planner.central_subsidy(3), 78000)
         self.assertEqual(planner.central_subsidy(6), 78000)
-        self.assertEqual(planner.delhi_capital_subsidy(3), 6000)
-        self.assertEqual(planner.delhi_capital_subsidy(8), 10000)
+        self.assertEqual(planner.delhi_capital_subsidy(1.1), 11000)    # Delhi top-up (May 2025): Rs 10,000/kW
+        self.assertEqual(planner.delhi_capital_subsidy(3), 30000)
+        self.assertEqual(planner.delhi_capital_subsidy(8), 30000)      # capped at Rs 30,000
 
     def test_typical_delhi_home(self):
         r = planner.plan({"lat": DELHI[0], "lon": DELHI[1], "roof_area_m2": 60, "monthly_units": 450, "state": "delhi"})

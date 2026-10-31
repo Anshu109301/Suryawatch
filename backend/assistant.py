@@ -13,7 +13,10 @@ FACTS = """Facts you may use (India, checked October 2026):
 - PM Surya Ghar: Muft Bijli Yojana gives a central subsidy of Rs 30,000 per kW for the first 2 kW and Rs 18,000 for the 3rd kW, capped at Rs 78,000, paid to the bank account after the net meter is installed and the system is inspected. Collateral-free bank loans of about 7% are available for systems up to 3 kW.
 - Steps on pmsuryaghar.gov.in: register with state, DISCOM and consumer number; log in with consumer number and mobile; apply; wait for DISCOM approval; install through a registered vendor (vendor ratings are on the portal); submit plant details and apply for a net meter; DISCOM installs the net meter, inspects and issues a commissioning certificate; submit bank details and a cancelled cheque; the subsidy arrives in the bank account.
 - What the portal asks for along the way: the consumer number from the electricity bill, the registered mobile number, and later bank details with a cancelled cheque. For any other document, tell the user to check the portal or ask the DISCOM.
-- Delhi Solar Policy 2024: extra Rs 2,000 per kW capped at Rs 10,000 per consumer; generation-based incentive of Rs 3 per unit for systems up to 3 kW and Rs 2 per unit for 3-10 kW, for 5 years; group net metering, community solar and a zero-upfront RESCO model are allowed.
+- Delhi: state top-up of Rs 10,000 per kW capped at Rs 30,000 (Delhi Cabinet, May 2025; up to Rs 1.08 lakh in all for 3 kW). Delhi Solar Policy 2024: generation-based incentive of Rs 3 per unit for systems up to 3 kW and Rs 2 per unit for 3-10 kW, for 5 years; group and virtual net metering (DERC guidelines 2019), community solar and a zero-upfront RESCO model are allowed. Bills: 200 units a month free; 201-400 units get 50% off up to Rs 800.
+- Uttar Pradesh: UP Solar Energy Policy 2022 adds Rs 15,000 per kW, capped at Rs 30,000 per home; net metering for domestic homes under the UPERC Rooftop Solar PV Gross/Net Metering Regulations 2019; tariff unchanged for 2026-27 (urban: 0-150 units Rs 5.50, 151-300 Rs 6, 301-500 Rs 6.50, above 500 Rs 7). Apply on pmsuryaghar.gov.in; UPNEDA handles the state subsidy.
+- Haryana: extra Rs 50,000 for families with income below Rs 1.8 lakh a year (Antyodaya, first come first served); Rs 10,000 per kW up to Rs 20,000 for income Rs 1.8-3 lakh; nothing above Rs 3 lakh. Net metering under HERC regulations 2021. New homes on plots of 500 square yards or more must install rooftop solar. No fixed charge up to 300 units a month.
+- Punjab: no extra state subsidy for homes; 300 units a month free (600 per two-month bill), and crossing it means every unit is billed; 2026-27 tariff (load 2-7 kW) Rs 4.25 for 0-300 units and Rs 7.05 above. Net metering under PSERC regulations 2021; since August 2026 the agreement is online and homes up to 10 kW pay no application or meter-testing fee. Solar helps most for homes using over 300 units, by bringing billed units under the free limit.
 - Net metering: one meter counts units imported from and exported to the grid; you pay only for the net units, and surplus is credited.
 - Shade-free roof needed: about 10 square metres per kW. In Delhi, panels usually face south, tilted at roughly 20-28 degrees.
 - Dust and air pollution can cut Indian solar output by 17-25% (Duke University study at IIT Gandhinagar); in that study, output from dusty test panels rose about 50% after each cleaning.
@@ -28,9 +31,9 @@ SYSTEM = ("You are SuryaWatch, a friendly rooftop-solar adviser for Indian house
 
 MOCK_ANSWER = {
     "en": "TEST MODE (no AI on this laptop): after deployment, Amazon Bedrock answers this using your own numbers "
-          "and the PM Surya Ghar and Delhi Solar Policy facts.",
+          "and the PM Surya Ghar and state subsidy facts.",
     "hi": "टेस्ट मोड (इस लैपटॉप पर AI नहीं): डिप्लॉय होने के बाद Amazon Bedrock आपके अपने आंकड़ों और "
-          "पीएम सूर्य घर व दिल्ली सोलर पॉलिसी के तथ्यों से जवाब देगा।",
+          "पीएम सूर्य घर व राज्य की सब्सिडी के तथ्यों से जवाब देगा।",
 }
 
 

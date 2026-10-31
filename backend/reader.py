@@ -140,6 +140,22 @@ Reply with JSON only, no other text, in exactly this shape:
  "confidence": "high"|"medium"|"low", "notes": string}"""
 
 DELHI_DISCOMS = ("bses", "rajdhani", "yamuna", "tata power-ddl", "tpddl", "tata power delhi", "ndmc", "new delhi municipal")
+STATE_DISCOMS = (("delhi", DELHI_DISCOMS),
+                 ("haryana", ("uhbvn", "dhbvn", "uttar haryana", "dakshin haryana")),
+                 ("punjab", ("pspcl", "punjab state power")),
+                 ("up", ("uppcl", "pvvnl", "mvvnl", "dvvnl", "puvvnl", "kesco", "npcl", "noida power", "paschimanchal",
+                         "madhyanchal", "dakshinanchal", "purvanchal", "kanpur electricity")))
+
+
+def state_of_discom(discom: str | None) -> str | None:
+    """Which state's rules apply, from the electricity company's name on the bill."""
+    if not discom:
+        return None
+    d = discom.lower()
+    for key, names in STATE_DISCOMS:
+        if any(k in d for k in names):
+            return key
+    return "other"
 
 
 def parse_bill(text: str) -> dict:
@@ -165,7 +181,7 @@ def parse_bill(text: str) -> dict:
         "amount_rs": _num(data.get("amount_rs")),
         "sanctioned_load_kw": _num(data.get("sanctioned_load_kw")),
         "discom": discom,
-        "state": "delhi" if discom and any(k in discom.lower() for k in DELHI_DISCOMS) else ("other" if discom else None),
+        "state": state_of_discom(discom),
         "export_units": _num(data.get("export_units")),
         "confidence": data.get("confidence") if data.get("confidence") in ("high", "medium", "low") else "low",
         "notes": str(data.get("notes") or "")[:300],

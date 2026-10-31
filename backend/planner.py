@@ -1,14 +1,10 @@
 """Plan mode: size, cost, subsidy, savings and payback for a rooftop solar system.
 
 Every rupee figure comes from a documented rule or an assumption the user can override.
-Sources (checked Oct 2026):
+State tariffs, free-unit schemes, state subsidies and incentives live in states.py (Delhi, Uttar Pradesh,
+Haryana, Punjab; checked Oct 2026). Common to all:
 * PM Surya Ghar central subsidy: Rs 30,000/kW for the first 2 kW, Rs 18,000 for the 3rd kW,
   capped at Rs 78,000 (PIB, Mar 2025).
-* Delhi Solar Policy 2024: extra Rs 2,000/kW capped at Rs 10,000 per consumer; generation-based
-  incentive of Rs 3/unit (up to 3 kW) or Rs 2/unit (3-10 kW) for 5 years.
-* DERC domestic energy slabs (same for BRPL, BYPL, TPDDL): 0-200 Rs 3, 201-400 Rs 4.5,
-  401-800 Rs 6.5, 801-1200 Rs 7, above 1200 Rs 8 per unit. PPAC, fixed charges and tax excluded.
-* Delhi Government power subsidy: bill waived up to 200 units/month; 50% (max Rs 800) for 201-400.
 * CEA CO2 baseline: 0.727 kg CO2 per kWh (FY 2023-24 weighted average).
 """
 from __future__ import annotations
@@ -16,10 +12,11 @@ from __future__ import annotations
 import calendar
 import math
 
+import states
 from i18n import lang_of, tr
 from weather import monthly_ghi
 
-SLABS = [(200, 3.0), (200, 4.5), (400, 6.5), (400, 7.0), (math.inf, 8.0)]
+SLABS = states.Delhi.slabs  # DERC domestic slabs (kept for code that wants Delhi's tariff)
 M2_PER_KW = 10.0            # shade-free roof area needed per kW (MNRE rule of thumb)
 PANEL_W = 550               # a common rooftop module today; the plan is sized in whole panels of this size
 MIN_PANELS = 2              # 1.1 kW, about the smallest rooftop system vendors install
@@ -35,15 +32,7 @@ LIFETIME_YEARS = 25
 
 def energy_charge(units: float) -> float:
     """Monthly energy charge (Rs) on DERC domestic slabs."""
-    units = max(0.0, units)
-    bill, remaining = 0.0, units
-    for size, rate in SLABS:
-        take = min(remaining, size)
-        bill += take * rate
-        remaining -= take
-        if remaining <= 0:
-            break
-    return bill
+    return states.slab_charge(units, SLABS)
 
 
 def delhi_subsidised(units: float, bill: float) -> float:
@@ -55,12 +44,13 @@ def delhi_subsidised(units: float, bill: float) -> float:
     return bill
 
 
-def units_from_bill(bill: float) -> float:
-    """Invert the slab tariff: monthly bill (Rs, energy charges only) -> units."""
+def units_from_bill(bill: float, state=None) -> float:
+    """Invert the state's slab tariff: monthly bill (Rs, energy charges only) -> units."""
+    charge = states.get(state).energy_charge
     lo, hi = 0.0, 20000.0
     for _ in range(60):
         mid = (lo + hi) / 2
-        if energy_charge(mid) < bill:
+        if charge(mid) < bill:
             lo = mid
         else:
             hi = mid
@@ -72,11 +62,12 @@ def central_subsidy(kw: float) -> float:
 
 
 def delhi_capital_subsidy(kw: float) -> float:
-    return min(2000.0 * kw, 10000.0)
+    return states.get("delhi").subsidy(kw)
 
 
 def gbi_rate(kw: float) -> float:
-    return 3.0 if kw <= 3.0 else 2.0
+    """Delhi's generation-based incentive (Rs per unit made, first 5 years)."""
+    return states.get("delhi").gbi_rate(kw)
 
 
 def monthly_yield_per_kwp(lat: float, lon: float) -> tuple[list[float], str]:
@@ -88,7 +79,8 @@ def monthly_yield_per_kwp(lat: float, lon: float) -> tuple[list[float], str]:
 
 def plan(req: dict) -> dict:
     lat, lon = float(req["lat"]), float(req["lon"])
-    in_delhi = (req.get("state") or "delhi").lower() == "delhi"
+    st = states.get(req.get("state"))
+    income = states.income_band(req.get("income"))
     usable_fraction = float(req.get("usable_fraction") or 0.7)
     roof_area = float(req.get("roof_area_m2") or 0)
     if roof_area <= 0:
@@ -96,7 +88,7 @@ def plan(req: dict) -> dict:
     if req.get("monthly_units"):
         units = float(req["monthly_units"])
     elif req.get("monthly_bill"):
-        units = units_from_bill(float(req["monthly_bill"]))
+        units = units_from_bill(float(req["monthly_bill"]), st.key)
     else:
         raise ValueError("Enter your monthly units or your monthly bill.")
     if units <= 0:
@@ -121,20 +113,18 @@ def plan(req: dict) -> dict:
 
     gross_cost = kw * cost_per_kw
     sub_central = central_subsidy(kw)
-    sub_state = delhi_capital_subsidy(kw) if in_delhi else 0.0
+    sub_state = min(st.subsidy(kw, income), max(gross_cost - sub_central, 0.0))
     net_cost = gross_cost - sub_central - sub_state
 
-    months = []
+    months, billed = [], []
     for m in range(12):
         gen = kw * kwh_per_kwp[m]
-        before = energy_charge(units)
         net_units = units - gen
-        after = energy_charge(max(net_units, 0.0))
-        if in_delhi:
-            before = delhi_subsidised(units, before)
-            after = delhi_subsidised(max(net_units, 0.0), after)
+        before = st.bill(units)
+        after = st.bill(max(net_units, 0.0))
+        billed.append(max(net_units, 0.0))
         export_credit = max(-net_units, 0.0) * export_rate
-        gbi = gen * gbi_rate(kw) if in_delhi else 0.0
+        gbi = gen * st.gbi_rate(kw)
         months.append({
             "month": calendar.month_abbr[m + 1],
             "generation_kwh": round(gen, 1),
@@ -167,14 +157,13 @@ def plan(req: dict) -> dict:
         load = None
     if load and kw > load:
         notes.append(tr(L, "plan.load", load=f"{load:g}", kw=f"{kw:g}"))
-    if in_delhi and units <= 200:
-        notes.append(tr(L, "plan.zero_bill"))
+    notes.extend(st.notes(L, units, billed, kw, income))
     if limited_by == "roof":
         notes.append(tr(L, "plan.roof"))
 
     return {
         "inputs": {"lat": lat, "lon": lon, "roof_area_m2": roof_area, "usable_area_m2": round(usable_area, 1),
-                   "monthly_units": units, "state": "delhi" if in_delhi else "other",
+                   "monthly_units": units, "state": st.key, "income": income,
                    "cost_per_kw": cost_per_kw, "export_rate": export_rate},
         "system_kw": kw,
         "panels_approx": panels,
@@ -184,6 +173,8 @@ def plan(req: dict) -> dict:
         "gross_cost": round(gross_cost, 0),
         "central_subsidy": round(sub_central, 0),
         "state_subsidy": round(sub_state, 0),
+        "state_name": st.name[L],
+        "rules": states.view(st.key, L),
         "net_cost": round(net_cost, 0),
         "yearly_bill_saving": round(bill_saving_y1, 0),
         "yearly_gbi_first5": round(gbi_y1, 0),
@@ -198,7 +189,7 @@ def plan(req: dict) -> dict:
             tr(L, "as.roof", m2=f"{M2_PER_KW:.0f}", pct=f"{int(usable_fraction * 100)}"),
             tr(L, "as.pr", pr=PLAN_PR, tilt=TILT_GAIN, deg=f"{DEGRADATION * 100:.1f}"),
             tr(L, "as.cost", cost=f"{cost_per_kw:,.0f}"),
-            tr(L, "as.tariff"),
+            st.tariff_text(L),
             tr(L, "as.export", rate=f"{export_rate:.1f}"),
         ],
     }

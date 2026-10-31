@@ -315,7 +315,7 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--green
   @page { size: A4; margin: 12mm 12mm 14mm; }
   html, body { background: #fff !important; }
   body { font-size: 10.5pt; line-height: 1.4; }
-  .top, .foot, .banner, .no-print, .tip, #view-plan, #view-watch, #view-impact { display: none !important; }
+  .top, .foot, .banner, .no-print, .tip, #view-plan, #view-watch, #view-impact, #view-pool, #pool-agreement { display: none !important; }
   main { padding: 0 !important; }
   .wrap { max-width: none; padding: 0; }
   .report.card { border: 0; padding: 0; margin: 0; border-radius: 0; }
@@ -368,3 +368,88 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--green
 .server-box form { max-width: 760px; }
 .server-box .hint { margin: 6px 0 0; color: #5c4300; }
 #server-url { word-break: break-all; }
+
+/* ---------------------------------------------------------------- solar pooling */
+.seg-wrap { flex-wrap: wrap; gap: 8px 16px; }
+.p-members { display: grid; gap: 10px; margin: 10px 0; }
+.p-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) auto auto; gap: 8px; align-items: end;
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: var(--paper); }
+.p-row.no-money { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto auto; }
+.p-row label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; font-weight: 600; color: var(--ink-2); min-width: 0; }
+.p-row input { font-size: 15px; padding: 7px 8px; }
+.p-row .p-owner { flex-direction: row; align-items: center; gap: 5px; font-weight: 400; color: var(--ink); white-space: nowrap; padding-bottom: 8px; }
+.p-row .p-owner input { width: auto; accent-color: var(--green); }
+.p-row .p-del { padding: 6px 10px; }
+@media (max-width: 620px) {
+  .p-row, .p-row.no-money { grid-template-columns: 1fr 1fr; }
+  .p-row .p-name { grid-column: 1 / -1; }
+}
+.pool-table { width: 100%; border-collapse: collapse; font-size: 15px; margin: 6px 0 16px; }
+.pool-table th { text-align: left; font-weight: 600; color: var(--ink-2); font-size: 13.5px; border-bottom: 1.5px solid var(--ink-2); padding: 6px 8px 6px 0; vertical-align: bottom; }
+.pool-table td { border-bottom: 1px solid var(--grid); padding: 7px 8px 7px 0; vertical-align: top; }
+.pool-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pool-table .owner { display: inline-block; font-size: 12px; font-weight: 700; color: var(--sun); border: 1px solid currentColor; border-radius: 999px; padding: 0 6px; margin-left: 4px; }
+.pool-scroll { overflow-x: auto; }
+.share-bar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; margin: 2px 0 14px; border: 1px solid var(--line); }
+.share-bar span { display: block; height: 100%; }
+.share-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13.5px; color: var(--ink-2); margin: -6px 0 14px; }
+.share-key i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.whatif { border: 1px solid var(--line); border-left: 4px solid var(--sun); border-radius: 8px; padding: 10px 12px; margin: 6px 0 14px; background: #fffaf0; }
+.whatif h3 { font-size: 16px; margin: 0 0 4px; }
+.whatif p { margin: 0 0 6px; font-size: 15px; }
+.whatif .pool-table { margin-bottom: 4px; font-size: 14px; }
+.pool-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.pool-head .dash-title { flex: 1 1 260px; }
+.turn { display: flex; align-items: center; gap: 10px; font-size: 17px; }
+.turn svg { width: 26px; height: 26px; fill: none; stroke: var(--green); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rec-form .field-row { margin-bottom: 10px; }
+.rec-shares { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 4px 0 10px; }
+.rec-list { list-style: none; margin: 0; padding: 0; }
+.rec-list li { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--grid); font-size: 15px; }
+.rec-list .when { color: var(--muted); font-size: 14px; }
+.rec-list .amt { font-variant-numeric: tabular-nums; font-weight: 600; }
+.pos { color: var(--green-deep); }
+.neg { color: var(--serious); }
+.steps-list li { margin-bottom: 6px; }
+.agreement { font-size: 15px; line-height: 1.5; }
+.agreement h1 { font-size: 22px; margin: 0 0 4px; }
+.agreement h2 { font-size: 16px; margin: 14px 0 4px; }
+.agreement p { margin: 0 0 6px; }
+.agreement table { width: 100%; border-collapse: collapse; margin: 6px 0; }
+.agreement th, .agreement td { border: 1px solid #999; padding: 5px 6px; text-align: left; font-size: 14px; }
+.agreement .sign td { height: 46px; }
+@media print {
+  body.print-agreement main > section, body.print-agreement main > .card { display: none !important; }
+  body.print-agreement #pool-agreement { display: block !important; color: #000; }
+}
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
+.plan-grid[hidden], #pool-page[hidden], #pool-agreement[hidden], #income-field[hidden] { display: none !important; }
+.fams { display: grid; gap: 10px; margin: 4px 0 16px; }
+.fam { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.fam-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-weight: 600; font-size: 16px; margin-bottom: 6px; }
+.fam-h b { font-size: 18px; }
+.fam-g { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px 12px; }
+.fam-g div { display: flex; flex-direction: column; min-width: 0; }
+.fam-g span { color: var(--muted); font-size: 12.5px; line-height: 1.25; }
+.fam-g b { font-size: 15.5px; font-weight: 700; }
+.fam-g b.good { color: var(--green-deep); }
+
+/* ---- rules in your state */
+.rules { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 18px 0; background: var(--surface, #fff); }
+.rules h3 { margin: 0 0 8px; font-size: 18px; }
+.rules dl { margin: 0; display: grid; gap: 8px; }
+.rules dl > div { display: grid; grid-template-columns: 150px 1fr; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--grid); }
+.rules dl > div:last-child { border-bottom: 0; }
+.rules dt { font-weight: 700; font-size: 14.5px; }
+.rules dd { margin: 0; font-size: 15px; line-height: 1.45; }
+.rules details { margin: 10px 0 0; }
+.rules .laws { padding-left: 18px; margin: 8px 0 0; }
+.rules .laws li { margin-bottom: 8px; font-size: 14.5px; line-height: 1.45; }
+.rules .src { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.rules .src a { color: inherit; }
+.rules-wrap > .rules { margin-top: 10px; }
+@media (max-width: 560px) {
+  .rules dl > div { grid-template-columns: 1fr; gap: 2px; }
+  .rules .src { white-space: normal; }
+}
+@media print { .rules details { display: block; } .rules details > :not(summary) { display: block; } }

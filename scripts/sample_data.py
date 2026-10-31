@@ -46,6 +46,25 @@ def add_neighbours(base, a, days, dip_day):
         print(f"  neighbour {n + 1} done", flush=True)
 
 
+def add_pool(base, a, sid, clean_day):
+    """A sample solar pool: four families of a builder floor sharing one roof, linked to the sample rooftop."""
+    p = call(base, "POST", "/pools", {
+        "name": "Sample pool: builder floor (demo data)", "demo": True, "lat": a.lat, "lon": a.lon,
+        "roof_area_m2": 90, "state": "delhi", "split": "best", "roof_owner": 3,
+        "members": [{"name": "Ground floor", "monthly_units": 520}, {"name": "First floor", "monthly_units": 450},
+                    {"name": "Second floor", "monthly_units": 380}, {"name": "Top floor", "monthly_units": 300}]})
+    pid = p["pool_id"]
+    call(base, "POST", f"/pools/{pid}/link", {"system_id": sid})
+    for e in ({"kind": "payment", "member": 0, "amount": 50000, "note": "First instalment"},
+              {"kind": "payment", "member": 1, "amount": 60000, "note": "First instalment"},
+              {"kind": "payment", "member": 3, "amount": 66000, "note": "Paid in full"},
+              {"kind": "cleaning", "member": 2, "date": clean_day.isoformat()},
+              {"kind": "expense", "member": 1, "amount": 1200, "note": "Cleaning brush and wiper"}):
+        call(base, "POST", f"/pools/{pid}/events", e)
+    print(f"Created sample pool {pid}", flush=True)
+    return pid
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--api", default="http://localhost:8080/api")
@@ -84,8 +103,10 @@ def main():
         ]})
         v = call(base, "GET", f"/systems/{sid}/day?date={d.isoformat()}")["verdict"]
         print(f"  {d}  made {made:5.1f} of {exp['expected_kwh']:5.1f} kWh  ->  {v['title']}", flush=True)
+    pid = add_pool(base, a, sid, clean_day)
     page = base[:-4] if base.endswith("/api") else "<your web app address>"
     print(f"\nDone. Open this link (it includes the system ID):\n  {page}/?system={sid}#watch", flush=True)
+    print(f"Sample solar pool:\n  {page}/?pool={pid}#pool", flush=True)
 
 
 if __name__ == "__main__":
