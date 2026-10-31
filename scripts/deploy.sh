@@ -4,7 +4,7 @@
 set -euo pipefail
 
 STACK=suryawatch
-REGION=us-east-1
+REGION=ap-southeast-2
 cd "$(dirname "$0")/.."
 
 echo "==> 1/4 Running tests"
