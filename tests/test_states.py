@@ -55,8 +55,8 @@ class TariffTests(unittest.TestCase):
 
 class SubsidyTests(unittest.TestCase):
     def test_state_top_ups(self):
-        self.assertEqual(states.get("delhi").subsidy(2.2), 22000)
-        self.assertEqual(states.get("delhi").subsidy(5), 30000)
+        self.assertEqual(states.get("delhi").subsidy(2.2), 57200)
+        self.assertEqual(states.get("delhi").subsidy(5), 78000)
         self.assertEqual(states.get("up").subsidy(1.1), 16500)
         self.assertEqual(states.get("up").subsidy(3.3), 30000)
         self.assertEqual(states.get("punjab").subsidy(3.3), 0)
@@ -70,11 +70,15 @@ class SubsidyTests(unittest.TestCase):
         self.assertEqual(hr.subsidy(3.3, "above_3"), 0)
         self.assertEqual(hr.subsidy(3.3, None), 0)
 
-    def test_only_delhi_pays_a_generation_incentive(self):
-        self.assertEqual(states.get("delhi").gbi_rate(3.3), 2.0)
-        self.assertEqual(states.get("delhi").gbi_rate(2.2), 3.0)
-        for k in ("up", "haryana", "punjab", "other"):
+    def test_no_generation_incentive_for_new_homes(self):
+        # Delhi's Rs 3 / Rs 2 a unit incentive is paid upfront for new homes since Sept 2026
+        for k in ("delhi", "up", "haryana", "punjab", "other"):
             self.assertEqual(states.get(k).gbi_rate(3.3), 0)
+
+    def test_delhi_free_route_note(self):
+        notes = states.get("delhi").notes("en", 350, [0] * 12, 2.2, None)
+        self.assertTrue(any("free rooftop solar" in n for n in notes))
+        self.assertFalse(any("free rooftop solar" in n for n in states.get("delhi").notes("en", 450, [0] * 12, 3.3, None)))
 
 
 class PlanTests(unittest.TestCase):

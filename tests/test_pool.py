@@ -83,7 +83,7 @@ class PoolMathTests(unittest.TestCase):
     def test_what_if_support_pays_back_faster(self):
         r = pool.plan({**BUILDER_FLOOR, "split": "usage"})
         w = r["what_if"]
-        self.assertEqual(w["subsidy"], round(18000 * r["system_kw"]))
+        self.assertEqual(w["subsidy"], round((18000 + 11000) * r["system_kw"]))   # central + Delhi's society rate
         self.assertLess(w["payback_years"], r["payback_years"])
         self.assertEqual(sum(m["pays"] for m in w["members"]), w["net_cost"])
 

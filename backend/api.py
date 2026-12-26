@@ -15,6 +15,7 @@ Routes
     POST /systems/{id}/alerts                 subscribe an email to alerts (Amazon SNS)
     POST /systems/{id}/alerts/test            send today's check right now
     POST /ask                                 helper: questions in English or Hindi (Amazon Bedrock)
+    POST /surya                               Surya, the AI agent: a conversation that uses SuryaWatch's own tools
     POST /bill                                read units, load and DISCOM from a bill photo (not stored)
     POST /pools/plan                          Solar Pooling: size and split one system among 2-6 families
     POST /pools                               save a pool (returns its page)
@@ -23,6 +24,7 @@ Routes
     POST /pools/{id}/link                     link the pool to its Watch system
     GET  /states                              states with their own solar rules in SuryaWatch
     GET  /states/{key}?lang=&kw=&income=      a state's tariff, subsidies, metering rules and laws
+    GET  /paperwork?state=&lang=&kw=&income=&units=   "Get your subsidy": the paperwork checklist for a state
 """
 from __future__ import annotations
 
@@ -38,6 +40,7 @@ import assistant
 import daily_check
 import dust
 import impact
+import paperwork
 import planner
 import pool
 import reader
@@ -45,6 +48,7 @@ import report
 import solar
 import states
 import store
+import surya
 import watch
 import weather
 
@@ -260,6 +264,17 @@ def state_rules(_e, p, m):
     return states.view(m["key"], p.get("lang"), kw=kw, income=p.get("income"))
 
 
+def paperwork_guide(_e, p, _m):
+    kw = num(p, "kw", None, 0.5, 30) if p.get("kw") not in (None, "") else None
+    units = num(p, "units", None, 1, 20000) if p.get("units") not in (None, "") else None
+    return paperwork.guide(p.get("state"), p.get("lang"), kw=kw, income=p.get("income"), units=units)
+
+
+def surya_chat(event, _p, _m):
+    req = body_of(event)
+    return surya.chat(req.get("messages"), req.get("context"), req.get("lang"))
+
+
 def ask(event, _p, _m):
     req = body_of(event)
     ctx = req.get("context") if isinstance(req.get("context"), dict) else {}
@@ -286,6 +301,7 @@ ROUTES = [
     ("POST", rf"/systems/{SID}/alerts", subscribe_alerts),
     ("POST", rf"/systems/{SID}/alerts/test", test_alert),
     ("POST", r"/ask", ask),
+    ("POST", r"/surya", surya_chat),
     ("POST", r"/bill", read_bill),
     ("GET", r"/impact", impact_totals),
     ("POST", r"/pools/plan", pool_plan),
@@ -295,6 +311,7 @@ ROUTES = [
     ("POST", rf"/pools/{PID}/link", pool_link),
     ("GET", r"/states", state_list),
     ("GET", r"/states/(?P<key>[a-z]{2,10})", state_rules),
+    ("GET", r"/paperwork", paperwork_guide),
 ]
 
 

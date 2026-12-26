@@ -51,13 +51,14 @@
   }
 
   // ------------------------------------------------------------------ tabs
-  const TABS = ["plan", "watch", "pool", "impact"], VIEWS = TABS.concat("report");
+  const TABS = ["plan", "subsidy", "watch", "pool", "impact"], VIEWS = TABS.concat("report");
   const tabFromHash = () => (VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "plan");
   function showTab(name) {
     VIEWS.forEach((x) => { $("view-" + x).hidden = x !== name; });
     TABS.forEach((x) => $("tab-" + x).setAttribute("aria-selected", String(x === name || (name === "report" && x === "watch"))));
     if (name === "plan" && map) setTimeout(() => map.invalidateSize(), 50);
     if (name === "impact") loadImpact();
+    if (name === "subsidy") loadGuide();
     if (name === "report") { window.scrollTo(0, 0); loadReport(); }
   }
   TABS.forEach((x) => { $("tab-" + x).onclick = () => { location.hash = x; }; });
@@ -331,7 +332,9 @@
 
   const monthName = (i) => new Date(2026, i, 1).toLocaleDateString(LOCALE(), { month: "short" });
 
+  let lastPlan = null;
   function renderPlan(r) {
+    lastPlan = r;
     const months = r.months.map((m, i) => ({ label: monthName(i), value: m.generation_kwh }));
     const subsidy = r.central_subsidy + r.state_subsidy;
     const payback = r.payback_years == null ? t("Over 25 years") : t("{n} years", { n: r.payback_years });
@@ -368,7 +371,11 @@
         <li>${esc(t("Sunlight data: {src} ({n} units per kW per year)", { src: t(r.sunlight_source), n: n0(r.yield_kwh_per_kwp) }))}</li>
       </ul></details>
       <details><summary>${t("Assumptions")}</summary><ul>${r.assumptions.map((a) => `<li>${esc(a)}</li>`).join("")}</ul></details>
-      <details><summary>${t("How to apply under PM Surya Ghar")}</summary><ol>${PORTAL_STEPS.map((x) => `<li>${esc(t(x))}</li>`).join("")}</ol></details>
+      <div class="g-cta">
+        <div><b>${esc(t("Get your subsidy: {rs} for this plan", { rs: inr(subsidy) }))}</b>
+          <span>${esc(t("Every step of the paperwork for {state}, who does it, and the documents to keep ready.", { state: r.state_name || t("your state") }))}</span></div>
+        <button type="button" id="plan-guide" class="btn small">${t("Open my subsidy checklist")}</button>
+      </div>
       <div class="share-row">
         <button type="button" id="plan-watch" class="btn small">${t("We installed this: start watching it")}</button>
         <button type="button" id="plan-share" class="btn small ghost wa">${t("Share this plan on WhatsApp")}</button>
@@ -389,6 +396,8 @@
         await openSystem(s.system_id);
       } catch (ex) { say(msg, ex.message); msg.hidden = false; }
     };
+    $("plan-guide").onclick = () => openGuideFor({ state: r.inputs.state, kw: r.system_kw, units: r.inputs.monthly_units,
+      income: (lastPlanBody && lastPlanBody.income) || "" });
     $("plan-share").onclick = () => shareWhatsApp([
       t("SuryaWatch solar plan"),
       t("{kw} kW rooftop system (about {panels} panels), {units} units a year", { kw: r.system_kw, panels: r.panels_approx, units: n0(r.yearly_generation_kwh) }),
@@ -477,6 +486,129 @@
     const r = await api("/plan", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, lang: LANG }) });
     lastPlanBody = body;
     renderPlan(r);
+  }
+
+  // ------------------------------------------------------------------ subsidy: the paperwork checklist
+  // Steps come from the server (paperwork.py) for the chosen state; ticks are kept on this phone only.
+  const GUIDE_KEY = "suryawatch.subsidy";
+  let guideData = null;
+  const guideStore = () => { try { return JSON.parse(localStorage.getItem(GUIDE_KEY) || "{}") || {}; } catch (_) { return {}; } };
+  const guideKeep = (o) => { try { localStorage.setItem(GUIDE_KEY, JSON.stringify(o)); } catch (_) { /* private mode */ } };
+  const WHO_CLS = { you: "who-you", vendor: "who-vendor", discom: "who-discom", govt: "who-govt" };
+
+  function guideForm() {
+    return { state: $("g-state").value, kw: $("g-kw").value, units: $("g-units").value,
+             income: $("g-state").value === "haryana" ? $("g-income").value : "" };
+  }
+  function openGuideFor(o) {
+    $("g-state").value = ["delhi", "up", "haryana", "punjab"].includes(o.state) ? o.state : "other";
+    $("g-kw").value = o.kw || ""; $("g-units").value = o.units ? Math.round(o.units) : ""; $("g-income").value = o.income || "";
+    if (location.hash === "#subsidy") loadGuide(); else location.hash = "subsidy";
+  }
+  async function loadGuide() {
+    const f = guideForm();
+    $("g-income-field").hidden = f.state !== "haryana";
+    guideKeep({ ...guideStore(), form: f });
+    const q = new URLSearchParams({ state: f.state, lang: LANG });
+    if (parseFloat(f.kw) > 0) q.set("kw", f.kw);
+    if (parseFloat(f.units) > 0) q.set("units", f.units);
+    if (f.income) q.set("income", f.income);
+    const box = $("guide-body");
+    if (!guideData) box.innerHTML = `<p class="hint">${t("Loading...")}</p>`;
+    try {
+      guideData = await api("/paperwork?" + q.toString());
+      renderGuide(guideData);
+    } catch (ex) { box.innerHTML = `<p class="error">${esc(ex.message)}</p>`; }
+  }
+  function ticks(kind, state) { return new Set(((guideStore()[kind] || {})[state]) || []); }
+  function setTick(kind, state, id, on) {
+    const o = guideStore(); o[kind] = o[kind] || {};
+    const set = new Set(o[kind][state] || []);
+    if (on) set.add(id); else set.delete(id);
+    o[kind][state] = [...set]; guideKeep(o);
+  }
+  const hostOf = (u) => { try { return new URL(u).host.replace(/^www\./, ""); } catch (_) { return u; } };
+
+  function renderGuide(g) {
+    const done = ticks("done", g.state), have = ticks("docs", g.state);
+    const todo = g.steps.filter((s) => !s.skip);
+    const n = todo.filter((s) => done.has(s.id)).length;
+    const next = todo.find((s) => !done.has(s.id));
+    const money = g.money ? `<div class="g-money">
+        <div class="label">${esc(t("Subsidy for a {kw} kW system in {state}", { kw: g.money.kw, state: g.state_name }))}</div>
+        <div class="big num">${inr(g.money.total)}</div>
+        <div class="sub">${esc(t("PM Surya Ghar {c}", { c: inr(g.money.central) }))}${g.money.state ? " + " + esc(t("{state} {s}", { state: g.state_name, s: inr(g.money.state) })) : ""}</div>
+      </div>` : "";
+    const routes = g.routes.map((r) => `<div class="g-route${r.fits ? "" : " muted"}">
+        <h3>${esc(r.title)}</h3><p>${esc(r.text)}</p>
+        ${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(hostOf(r.link))}</a>` : ""}
+        ${r.tab ? `<a href="#${esc(r.tab)}">${esc(t("Open the {tab} tab", { tab: t(r.tab === "pool" ? "Pool" : "Watch") }))}</a>` : ""}
+      </div>`).join("");
+    let k = 0;
+    const steps = g.steps.map((s) => {
+      const num = s.skip ? "–" : ++k;
+      const isNext = next && s.id === next.id;
+      return `<li class="g-step${done.has(s.id) ? " done" : ""}${isNext ? " next" : ""}${s.skip ? " skip" : ""}">
+        <label class="g-check">${s.skip ? "" : `<input type="checkbox" data-step="${esc(s.id)}"${done.has(s.id) ? " checked" : ""} aria-label="${esc(t("Done: {step}", { step: s.title }))}">`}
+          <span class="g-num">${num}</span></label>
+        <div class="g-body">
+          <div class="g-head"><b>${esc(s.title)}</b>
+            <span class="g-who ${WHO_CLS[s.who] || ""}">${esc(s.who_label)}</span>
+            ${s.time ? `<span class="g-time">${esc(t("about {time}", { time: s.time }))}</span>` : ""}
+            ${isNext ? `<span class="g-next">${t("Next")}</span>` : ""}</div>
+          <p>${esc(s.text)}</p>
+          ${s.docs.length ? `<p class="g-docs-line">${esc(t("Keep ready: {docs}", { docs: s.docs.join("; ") }))}</p>` : ""}
+          ${s.link ? `<a class="g-link" href="${esc(s.link)}" target="_blank" rel="noopener">${esc(t("Open {site}", { site: hostOf(s.link) }))}</a>` : ""}
+          ${s.tab ? `<a class="g-link" href="#${esc(s.tab)}">${esc(t("Open the {tab} tab", { tab: t("Watch") }))}</a>` : ""}
+        </div></li>`;
+    }).join("");
+    const docs = g.documents.map((d) => `<li><label><input type="checkbox" data-doc="${esc(d.id)}"${have.has(d.id) ? " checked" : ""}>
+        <span><b>${esc(d.title)}</b><br><span class="hint">${esc(d.why)}</span></span></label></li>`).join("");
+    $("guide-body").innerHTML = `
+      ${money}
+      ${g.state_note ? `<p class="note">${esc(g.state_note)}</p>` : ""}
+      <h2 class="g-h g-routes-h">${t("Ways to go solar")}</h2>
+      <div class="g-routes">${routes}</div>
+      <div class="card g-card">
+        <div class="g-progress-row">
+          <h2 class="g-h">${esc(t("Your steps in {state}", { state: g.state_name }))}</h2>
+          <span class="g-count">${esc(t("{n} of {total} done", { n, total: todo.length }))}</span>
+        </div>
+        <div class="g-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${todo.length}" aria-valuenow="${n}"><span style="width:${todo.length ? Math.round((n / todo.length) * 100) : 0}%"></span></div>
+        ${next ? "" : `<p class="note">${t("All done. Your subsidy should be on its way: keep the commissioning certificate safe.")}</p>`}
+        <ol class="g-steps">${steps}</ol>
+      </div>
+      <div class="g-two">
+        <div class="card g-card"><h2 class="g-h">${t("Documents to keep ready")}</h2><ul class="g-doclist">${docs}</ul></div>
+        <div class="card g-card"><h2 class="g-h">${t("Why applications get stuck")}</h2><ul class="g-pit">${g.pitfalls.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
+          <p class="g-help">${esc(g.help)}</p></div>
+      </div>
+      <div class="share-row no-print">
+        <button type="button" id="g-print" class="btn small">${t("Print this checklist")}</button>
+        <button type="button" id="g-wa" class="btn small ghost wa">${t("Share on WhatsApp")}</button>
+        <button type="button" id="g-reset" class="btn small ghost">${t("Clear my ticks")}</button>
+      </div>
+      <details class="g-src"><summary>${esc(t("Sources (checked {date})", { date: g.checked }))}</summary><ul>${g.sources.map((x) =>
+        `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a></li>`).join("")}</ul></details>
+      <p class="hint">${t("Rules change, so confirm each step with your electricity company. This is not legal advice.")}</p>`;
+    $("guide-body").querySelectorAll("input[data-step]").forEach((c) => (c.onchange = () => {
+      setTick("done", g.state, c.dataset.step, c.checked); renderGuide(g); }));
+    $("guide-body").querySelectorAll("input[data-doc]").forEach((c) => (c.onchange = () => setTick("docs", g.state, c.dataset.doc, c.checked)));
+    $("g-print").onclick = () => window.print();
+    $("g-reset").onclick = () => { const o = guideStore(); ["done", "docs"].forEach((kd) => { if (o[kd]) delete o[kd][g.state]; }); guideKeep(o); renderGuide(g); };
+    $("g-wa").onclick = () => shareWhatsApp([
+      t("SuryaWatch: my solar subsidy checklist ({state})", { state: g.state_name }),
+      ...(g.money ? [t("Subsidy for {kw} kW: {rs}", { kw: g.money.kw, rs: inr(g.money.total) })] : []),
+      ...todo.map((s, i) => `${done.has(s.id) ? "✓" : "☐"} ${i + 1}. ${s.title} (${s.who_label})`),
+      t("Make your own: {link}", { link: appLink("#subsidy") }),
+    ].join("\n"));
+  }
+  function initGuide() {
+    const f = guideStore().form;
+    if (f) { $("g-state").value = f.state || "delhi"; $("g-kw").value = f.kw || ""; $("g-units").value = f.units || ""; $("g-income").value = f.income || ""; }
+    ["g-state", "g-income"].forEach((id) => $(id).addEventListener("change", loadGuide));
+    ["g-kw", "g-units"].forEach((id) => $(id).addEventListener("change", loadGuide));
+    $("g-form").addEventListener("submit", (e) => { e.preventDefault(); loadGuide(); });
   }
 
   // ------------------------------------------------------------------ watch mode
@@ -891,48 +1023,19 @@
 
   // ------------------------------------------------------------------ helper (Amazon Bedrock, English or Hindi)
   const CHIPS = {
-    plan: { en: ["What documents do I need?", "How does net metering work?", "Is my roof big enough?"],
-            hi: ["कौन से कागज़ चाहिए?", "नेट मीटरिंग क्या है?", "सब्सिडी कब मिलेगी?"] },
+    plan: { en: ["What documents do I need?", "What is my next paperwork step?", "How does net metering work?"],
+            hi: ["कौन से कागज़ चाहिए?", "कागज़ी कार्रवाई का अगला कदम क्या है?", "नेट मीटरिंग क्या है?"] },
     watch: { en: ["Why is my output low today?", "How do I clean panels safely?", "What does this result mean?"],
              hi: ["आज बिजली कम क्यों बनी?", "पैनल सुरक्षित तरीके से कैसे साफ़ करें?", "इस नतीजे का मतलब क्या है?"] },
   };
-  let helperCount = 0;
-  function helperBox(el, kind, getContext) {
-    const n = ++helperCount;
+  function helperBox(el, kind) {         // "Ask Surya about this": questions that open Surya with this page's context
     el.innerHTML = `<div class="ask">
-      <div class="ask-head"><h3>${t("Ask SuryaWatch")}</h3>
-        <div class="seg small" role="radiogroup" aria-label="${t("Answer language")}">
-          <label><input type="radio" name="lang-${n}" value="en"${LANG === "en" ? " checked" : ""}> English</label>
-          <label lang="hi"><input type="radio" name="lang-${n}" value="hi"${LANG === "hi" ? " checked" : ""}> हिंदी</label>
-        </div></div>
-      <div class="chips"></div>
-      <div class="search-row"><input class="ask-q" type="text" maxlength="500" placeholder="${t("Type a question in English or Hindi")}" aria-label="${t("Your question")}">
-        <button type="button" class="btn ask-go">${t("Ask")}</button></div>
-      <div class="ask-a" aria-live="polite"></div></div>`;
-    const lang = () => el.querySelector(`input[name="lang-${n}"]:checked`).value;
-    const drawChips = () => {
-      el.querySelector(".chips").innerHTML = CHIPS[kind][lang()].map((q) => `<button type="button" class="chip">${esc(q)}</button>`).join("");
-      el.querySelectorAll(".chip").forEach((c) => (c.onclick = () => { el.querySelector(".ask-q").value = c.textContent; go(); }));
-    };
-    const go = async () => {
-      const q = el.querySelector(".ask-q").value.trim();
-      const out = el.querySelector(".ask-a");
-      if (q.length < 3) { out.innerHTML = `<p class="hint">${t("Type a question first.")}</p>`; return; }
-      out.innerHTML = `<p class="hint">${t("Thinking...")}</p>`;
-      try {
-        const r = await api("/ask", { method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ question: q, lang: lang(), context: getContext() }) });
-        out.innerHTML = r.answer
-          ? `<div class="who">SuryaWatch${r.model && r.model !== "mock" ? " · Amazon Bedrock" : ""}</div><p>${esc(r.answer).replace(/\n+/g, "<br>")}</p>`
-          : `<p class="hint">${esc(t(r.unavailable || "The helper is not available right now."))}</p>`;
-      } catch (ex) { out.innerHTML = `<p class="error">${esc(ex.message)}</p>`; }
-    };
-    el.querySelectorAll(`input[name="lang-${n}"]`).forEach((r) => (r.onchange = drawChips));
-    el.querySelector(".ask-go").onclick = go;
-    el.querySelector(".ask-q").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
-    drawChips();
+      <div class="ask-head"><h3>${t(kind === "plan" ? "Ask Surya about this plan" : "Ask Surya about this day")}</h3>
+        <button type="button" class="btn small ghost ask-open">${t("Open Surya")}</button></div>
+      <div class="chips">${CHIPS[kind][LANG].map((q) => `<button type="button" class="chip">${esc(q)}</button>`).join("")}</div></div>`;
+    el.querySelectorAll(".chip").forEach((c) => (c.onclick = () => openSurya(c.textContent)));
+    el.querySelector(".ask-open").onclick = () => openSurya();
   }
-
   // ------------------------------------------------------------------ history heatmap (sequential green) + cleaning effect
   const HEAT = [
     { max: 0.7, color: "#d5eadb", label: "under 70%" },
@@ -1718,10 +1821,13 @@
       ${r.notes.map((x) => `<p class="note">${esc(x)}</p>`).join("")}
       <div class="whatif">
         <h3>${t("What support would change")}</h3>
-        <p>${esc(t(w.gbi_year
+        <p>${esc(t(w.state_rate
+          ? "Shared systems get no subsidy here, because the rules for them are not settled. With the support housing societies get ({central} per kW from PM Surya Ghar plus {srate} per kW from {state}), the group would pay {net} instead of {now}, and its money would come back in {wpb} instead of {pb}."
+          : w.gbi_year
           ? "Shared systems get no subsidy here, because the rules for them are not settled. With the PM Surya Ghar rate for housing societies ({rate} per kW) and Delhi's generation incentive, the group would pay {net} instead of {now}, and its money would come back in {wpb} instead of {pb}."
           : "Shared systems get no subsidy here, because the rules for them are not settled. With the PM Surya Ghar rate for housing societies ({rate} per kW), the group would pay {net} instead of {now}, and its money would come back in {wpb} instead of {pb}.",
-          { rate: inr(w.rate_per_kw), net: lakh(w.net_cost), now: lakh(r.net_cost), wpb: wPayback, pb: payback.toLowerCase() }))}</p>
+          { rate: inr(w.rate_per_kw), central: inr(w.central_rate || 18000), srate: inr(w.state_rate || 0), state: r.state_name || "",
+            net: lakh(w.net_cost), now: lakh(r.net_cost), wpb: wPayback, pb: payback.toLowerCase() }))}</p>
         <div class="pool-scroll"><table class="pool-table">
           <tr><th>${t("Family")}</th><th class="num">${t("Today: pays, and pays back in")}</th><th class="num">${t("With support")}</th></tr>
           ${wRows}
@@ -2003,6 +2109,109 @@
     btn.setAttribute("aria-label", LANG === "hi" ? "Switch to English" : "हिंदी में देखें");
   }
 
+  // ------------------------------------------------------------------ Surya, the AI agent (all tabs)
+  // The conversation lives on this page only. The server (surya.py) runs Amazon Nova with SuryaWatch's own tools, so
+  // every number in an answer comes from the same code as the app.
+  const SURYA_CHIPS = {
+    en: ["How much subsidy will I get?", "What is my next paperwork step?", "Which documents do I need?",
+         "Is solar worth it for 450 units in Delhi?", "Why did my output drop today?", "Can I get free solar in Delhi?"],
+    hi: ["मुझे कितनी सब्सिडी मिलेगी?", "कागज़ी कार्रवाई का अगला कदम क्या है?", "कौन से कागज़ चाहिए?",
+         "दिल्ली में 450 यूनिट पर सोलर फ़ायदेमंद है?", "आज बिजली कम क्यों बनी?", "क्या दिल्ली में मुफ़्त सोलर मिल सकता है?"],
+  };
+  const surya = { msgs: [], busy: false };
+  function suryaContext() {
+    const g = guideStore(), f = g.form || {};
+    const st = (lastPlan && lastPlan.inputs.state) || f.state || $("state").value || "delhi";
+    const plan = lastPlan ? { state: lastPlan.inputs.state, system_kw: lastPlan.system_kw, monthly_units: lastPlan.inputs.monthly_units,
+      net_cost: lastPlan.net_cost, central_subsidy: lastPlan.central_subsidy, state_subsidy: lastPlan.state_subsidy,
+      payback_years: lastPlan.payback_years, lat: lastPlan.inputs.lat, lon: lastPlan.inputs.lon, roof_m2: lastPlan.inputs.roof_area_m2,
+      income: lastPlan.inputs.income } : {};
+    return { tab: tabFromHash(), state: st, income: (lastPlan && lastPlan.inputs.income) || f.income || null, plan,
+             system_id: sys ? sys.system_id : null, done_steps: ((g.done || {})[st]) || [] };
+  }
+  function suryaDraw() {
+    const log = $("surya-log");
+    const bot = (inner, cls = "") => `<div class="s-row${cls}"><span class="surya-face s-ava" aria-hidden="true"></span><div class="s-msg s-bot">${inner}</div></div>`;
+    const hello = bot(`<p>${esc(t("Namaste! I'm Surya. Ask me about your subsidy, the paperwork, your plan or your rooftop's day, in English or Hindi."))}</p>`, " s-hello");
+    log.innerHTML = hello + surya.msgs.map((m, i) => m.role === "user"
+      ? `<div class="s-msg s-user"><p>${esc(m.text)}</p></div>`
+      : `<div class="s-row"><span class="surya-face s-ava" aria-hidden="true"></span><div class="s-msg s-bot">${m.note ? `<p class="s-note">${esc(m.note)}</p>` : ""}<p>${esc(m.text).replace(/\n/g, "<br>")}</p>
+          <div class="s-acts">${(m.actions || []).map((a) => `<button type="button" class="btn small ghost" data-tab="${esc(a.tab)}">${esc(a.label)}</button>`).join("")}
+          ${window.speechSynthesis ? `<button type="button" class="link-btn" data-say="${i}">${t("Listen")}</button>` : ""}</div>
+          <span class="s-by">${esc(m.mode === "ai" ? t("Surya · Amazon Nova on Bedrock") : t("Surya · quick answer from SuryaWatch's rules"))}</span></div></div>`).join("")
+      + (surya.busy ? bot(`<p class="hint">${t("Surya is thinking...")}</p>`, " s-busy") : "");
+    log.scrollTop = log.scrollHeight;
+    log.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => {
+      if (b.dataset.tab === "subsidy") { const c = suryaContext(); openGuideFor({ state: c.state, kw: c.plan.system_kw, units: c.plan.monthly_units, income: c.income || "" }); }
+      else location.hash = b.dataset.tab;
+      if (window.innerWidth < 700) closeSurya();
+    }));
+    log.querySelectorAll("[data-say]").forEach((b) => (b.onclick = () => {
+      const m = surya.msgs[+b.dataset.say];
+      const u = new SpeechSynthesisUtterance(m.text);
+      u.lang = m.lang === "hi" ? "hi-IN" : "en-IN";
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    }));
+    $("surya-chips").innerHTML = surya.msgs.length ? "" : SURYA_CHIPS[LANG].map((q) => `<button type="button" class="chip">${esc(q)}</button>`).join("");
+    $("surya-chips").querySelectorAll(".chip").forEach((c) => (c.onclick = () => suryaSend(c.textContent)));
+  }
+  async function suryaSend(text) {
+    text = String(text || "").trim();
+    if (text.length < 2 || surya.busy) return;
+    surya.msgs.push({ role: "user", text });
+    surya.busy = true; suryaDraw();
+    try {
+      const r = await api("/surya", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
+        messages: surya.msgs.slice(-12).map((m) => ({ role: m.role, text: m.text })), context: suryaContext(), lang: LANG }) });
+      surya.msgs.push({ role: "assistant", text: r.reply, actions: r.actions, mode: r.mode, note: r.note, lang: r.lang });
+    } catch (ex) {
+      surya.msgs.push({ role: "assistant", text: ex.message, mode: "error" });
+    } finally { surya.busy = false; suryaDraw(); }
+  }
+  function openSurya(question) {
+    $("surya-panel").hidden = false;
+    $("surya-fab").setAttribute("aria-expanded", "true");
+    document.body.classList.add("surya-open");
+    suryaDraw();
+    if (question) suryaSend(question); else $("surya-q").focus();
+  }
+  function closeSurya() {
+    $("surya-panel").hidden = true;
+    $("surya-fab").setAttribute("aria-expanded", "false");
+    document.body.classList.remove("surya-open");
+    $("surya-fab").focus();                 // back to the launcher, for keyboard users
+  }
+  function initSurya() {
+    // on phones the launcher hides while a form field has focus, so it never covers what is being typed
+    const isField = (el) => el && el.matches && el.matches("input, select, textarea") && !el.closest("#surya-panel");
+    document.addEventListener("focusin", (e) => { if (isField(e.target)) document.body.classList.add("typing"); });
+    document.addEventListener("focusout", (e) => { if (isField(e.target)) document.body.classList.remove("typing"); });
+    $("surya-fab").onclick = () => ($("surya-panel").hidden ? openSurya() : closeSurya());
+    $("surya-close").onclick = closeSurya;
+    $("surya-new").onclick = () => { surya.msgs = []; suryaDraw(); };
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("surya-panel").hidden) closeSurya(); });
+    $("surya-form").addEventListener("submit", (e) => { e.preventDefault(); const q = $("surya-q"); suryaSend(q.value); q.value = ""; });
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return;                       // e.g. inside the Android app's WebView: typing still works
+    const mic = $("surya-mic");
+    mic.hidden = false;
+    let rec = null;
+    mic.onclick = () => {
+      if (rec) { rec.stop(); return; }
+      rec = new SR();
+      rec.lang = LANG === "hi" ? "hi-IN" : "en-IN";
+      rec.interimResults = true;
+      mic.classList.add("on");
+      rec.onresult = (ev) => {
+        const txt = Array.from(ev.results).map((x) => x[0].transcript).join(" ");
+        $("surya-q").value = txt;
+        if (ev.results[ev.results.length - 1].isFinal) { suryaSend(txt); $("surya-q").value = ""; }
+      };
+      rec.onerror = rec.onend = () => { mic.classList.remove("on"); rec = null; };
+      rec.start();
+    };
+  }
+
   function setLang(lang) {
     LANG = lang;
     try { localStorage.setItem(LANG_KEY, lang); } catch (_) { /* private mode */ }
@@ -2012,6 +2221,8 @@
     if (lastPlanBody) runPlan(lastPlanBody).catch(() => { /* keep the old result */ });
     if (sys && !$("w-dash").hidden) { renderHead(); loadOutlook(); loadDay(viewDate); if (dustData) renderDust(dustData); }
     if (impactData) renderImpact(impactData);
+    if (!$("view-subsidy").hidden) loadGuide();
+    if (!$("surya-panel").hidden) suryaDraw();
     if (reportData && !$("view-report").hidden) renderReport(reportData);
     renderReview();
     renderMembers();
@@ -2059,5 +2270,7 @@
   initMap();
   initWatch();
   initPool();
+  initGuide();
+  initSurya();
   showTab(tabFromHash());
 })();

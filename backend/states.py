@@ -3,7 +3,8 @@
 Four states so far: Delhi, Uttar Pradesh, Haryana and Punjab. Anything else is "other": only the central
 PM Surya Ghar subsidy is counted and bills are estimated on Delhi's tariff slabs.
 
-Every figure was checked in October 2026 against the sources listed in each state's "laws". Energy charges
+Every figure was checked in December 2026 against the sources listed in each state's "laws" (Delhi updated for
+the Delhi Solar Energy Policy 2023 second amendment, notified 17 September 2026). Energy charges
 only: fixed charges, fuel/power-purchase adjustments and electricity duty are left out, so real savings are
 usually a little higher. Rules change; the app always says so and links the source.
 
@@ -16,8 +17,8 @@ from __future__ import annotations
 
 import math
 
-CHECKED = "Oct 2026"
-CHECKED_HI = "अक्टूबर 2026"
+CHECKED = "Dec 2026"
+CHECKED_HI = "दिसंबर 2026"
 INCOME_BANDS = ("below_1.8", "1.8_to_3", "above_3")
 CENTRAL_LAW = {
     "title": {"en": "PM Surya Ghar: Muft Bijli Yojana (central)", "hi": "PM सूर्य घर: मुफ़्त बिजली योजना (केंद्र)"},
@@ -62,6 +63,10 @@ class State:
 
     def gbi_rate(self, kw: float) -> float:
         """Generation-based incentive, Rs per unit made, for the first 5 years."""
+        return 0.0
+
+    def society_rate(self) -> float:
+        """State top-up per kW for a housing society's common-area system (on top of the central Rs 18,000)."""
         return 0.0
 
     # ---- text for people
@@ -115,11 +120,19 @@ class Delhi(State):
             return b - min(0.5 * b, 800.0)
         return b
 
+    FREE_ROUTE_UNITS = 400        # homes using up to this many units a month can get free rooftop solar (2026)
+
     def subsidy(self, kw, income=None):
-        return min(10000.0 * kw, 30000.0)
+        # Second amendment (Sept 2026): Rs 26,000 per kW up to 3 kW, at most Rs 78,000; the planner also caps it
+        # at the cost left after the central subsidy, as the policy does
+        return round(min(26000.0 * min(kw, 3.0), 78000.0), 2)
 
     def gbi_rate(self, kw):
-        return 3.0 if kw <= 3.0 else 2.0 if kw <= 10.0 else 0.0
+        # the Rs 3 / Rs 2 a unit incentive is no longer given to new home systems: it is paid upfront instead
+        return 0.0
+
+    def society_rate(self):
+        return 11000.0            # Rs per kWp for common areas, up to 500 kWp (second amendment, 2026)
 
     def tariff_text(self, L):
         return {"en": "DERC slabs: 0–200 units ₹3, 201–400 ₹4.50, 401–800 ₹6.50, 801–1200 ₹7, above 1200 ₹8 a unit "
@@ -128,10 +141,12 @@ class Delhi(State):
                       "(सिर्फ़ ऊर्जा शुल्क; PPAC, फ़िक्स्ड चार्ज और टैक्स अलग)।"}[L]
 
     def subsidy_text(self, L):
-        return {"en": "Delhi adds ₹10,000 per kW, up to ₹30,000, on top of PM Surya Ghar: up to ₹1.08 lakh in all for a "
-                      "3 kW home (approved by the Delhi Cabinet, May 2025).",
-                "hi": "दिल्ली PM सूर्य घर के ऊपर ₹10,000 प्रति kW, ज़्यादा से ज़्यादा ₹30,000 देती है: 3 kW के घर को कुल "
-                      "₹1.08 लाख तक (दिल्ली कैबिनेट की मंज़ूरी, मई 2025)।"}[L]
+        return {"en": "Delhi adds ₹26,000 per kW up to 3 kW, at most ₹78,000, on top of PM Surya Ghar: up to ₹1.56 lakh "
+                      "in all for a 3 kW home (Delhi Solar Energy Policy, second amendment, 17 Sept 2026). The two together "
+                      "can't be more than the system's cost.",
+                "hi": "दिल्ली PM सूर्य घर के ऊपर 3 kW तक ₹26,000 प्रति kW, ज़्यादा से ज़्यादा ₹78,000 देती है: 3 kW के घर को "
+                      "कुल ₹1.56 लाख तक (दिल्ली सौर ऊर्जा नीति, दूसरा संशोधन, 17 सितंबर 2026)। दोनों मिलाकर सिस्टम की कीमत "
+                      "से ज़्यादा नहीं हो सकतीं।"}[L]
 
     def free_text(self, L):
         return {"en": "Up to 200 units a month: bill ₹0. 201–400 units: 50% off, up to ₹800 (Delhi Government power "
@@ -140,10 +155,10 @@ class Delhi(State):
                       "अगर आपने इसे चुना है)।"}[L]
 
     def gbi_text(self, L):
-        return {"en": "Generation incentive: ₹3 for every unit your panels make (systems up to 3 kW) or ₹2 (3–10 kW), "
-                      "for 5 years (Delhi Solar Policy 2024).",
-                "hi": "उत्पादन प्रोत्साहन: पैनलों से बनी हर यूनिट पर ₹3 (3 kW तक के सिस्टम) या ₹2 (3–10 kW), 5 साल तक "
-                      "(दिल्ली सौर नीति 2024)।"}[L]
+        return {"en": "Not for new home systems since September 2026: the old ₹3 or ₹2 a unit incentive is now paid "
+                      "upfront, inside the bigger subsidy. Homes that already get it keep it.",
+                "hi": "सितंबर 2026 से नए घरेलू सिस्टम को नहीं: पुराना ₹3 या ₹2 प्रति यूनिट प्रोत्साहन अब बड़ी सब्सिडी के "
+                      "अंदर पहले ही दे दिया जाता है। जिन घरों को यह पहले से मिल रहा है, उन्हें मिलता रहेगा।"}[L]
 
     def metering_text(self, L):
         return {"en": "Net metering under the DERC Net Metering Regulations, 2014: surplus units are carried to your next "
@@ -153,16 +168,25 @@ class Delhi(State):
 
     def laws(self):
         return [CENTRAL_LAW, {
-            "title": {"en": "Delhi top-up subsidy (2025)", "hi": "दिल्ली की अतिरिक्त सब्सिडी (2025)"},
-            "text": {"en": "₹10,000 per kW, capped at ₹30,000, for homes; on top of the central subsidy.",
-                     "hi": "घरों के लिए ₹10,000 प्रति kW, ज़्यादा से ज़्यादा ₹30,000; केंद्र की सब्सिडी के ऊपर।"},
-            "source": "Energetica India, 21 May 2025",
-            "url": "https://www.energetica-india.net/news/delhi-govt-approves-inr-30000-subsidy-for-3-kw-rooftop-solar-systems-under-pm-surya-ghar",
+            "title": {"en": "Delhi Solar Energy Policy 2023, second amendment (17 Sept 2026)",
+                      "hi": "दिल्ली सौर ऊर्जा नीति 2023, दूसरा संशोधन (17 सितंबर 2026)"},
+            "text": {"en": "Homes: ₹26,000 per kW up to 3 kW, at most ₹78,000, on top of the central subsidy (it replaced the "
+                           "earlier ₹10,000 per kW, up to ₹30,000). The ₹3 or ₹2 a unit incentive is paid upfront instead for "
+                           "new homes. Housing societies: ₹11,000 per kWp for common areas, up to 500 kWp. Runs to March 2030.",
+                     "hi": "घर: 3 kW तक ₹26,000 प्रति kW, ज़्यादा से ज़्यादा ₹78,000, केंद्र की सब्सिडी के ऊपर (पहले ₹10,000 प्रति "
+                           "kW, ₹30,000 तक था)। नए घरों को ₹3 या ₹2 प्रति यूनिट प्रोत्साहन की जगह यह पैसा पहले ही मिलता है। "
+                           "हाउसिंग सोसाइटी: साझा जगहों के लिए ₹11,000 प्रति kWp, 500 kWp तक। मार्च 2030 तक लागू।"},
+            "source": "Delhi Solar Portal (solar.delhi.gov.in)", "url": "https://solar.delhi.gov.in/page/state-subsidy",
         }, {
-            "title": {"en": "Delhi Solar Policy 2024", "hi": "दिल्ली सौर नीति 2024"},
-            "text": {"en": "Generation-based incentive of ₹3 a unit (up to 3 kW) or ₹2 a unit (3–10 kW) for 5 years.",
-                     "hi": "5 साल तक उत्पादन-आधारित प्रोत्साहन: ₹3 प्रति यूनिट (3 kW तक) या ₹2 प्रति यूनिट (3–10 kW)।"},
-            "source": "Government of NCT of Delhi", "url": None,
+            "title": {"en": "Free rooftop solar for homes using up to 400 units", "hi": "400 यूनिट तक वाले घरों को मुफ़्त रूफ़टॉप सोलर"},
+            "text": {"en": "A 2 or 3 kW system with nothing to pay upfront, installed by a vendor the government selects. "
+                           "Register your consent on solar.delhi.gov.in. Over 1.27 lakh homes had applied by November 2026, "
+                           "when vendor selection was still pending.",
+                     "hi": "2 या 3 kW का सिस्टम, पहले कुछ नहीं देना, सरकार द्वारा चुना गया वेंडर लगाएगा। solar.delhi.gov.in पर "
+                           "अपनी सहमति दर्ज करें। नवंबर 2026 तक 1.27 लाख से ज़्यादा घरों ने आवेदन किया था; तब तक वेंडर चुने "
+                           "जाने बाकी थे।"},
+            "source": "Indian Masterminds, Nov 2026",
+            "url": "https://indianmasterminds.com/news/delhi-rooftop-solar-scheme-pm-surya-ghar-applications-250677/",
         }, {
             "title": {"en": "DERC Net Metering Regulations, 2014, and Group and Virtual Net Metering Guidelines, 2019",
                       "hi": "DERC नेट मीटरिंग विनियम, 2014, और ग्रुप व वर्चुअल नेट मीटरिंग दिशानिर्देश, 2019"},
@@ -175,17 +199,26 @@ class Delhi(State):
 
     def apply_text(self, L):
         return {"en": "Apply on pmsuryaghar.gov.in. Your electricity company (BSES, Tata Power-DDL or NDMC) fits the net "
-                      "meter; Delhi's top-up and incentive come through it.",
-                "hi": "pmsuryaghar.gov.in पर आवेदन करें। आपकी बिजली कंपनी (BSES, टाटा पावर-DDL या NDMC) नेट मीटर लगाती है; "
-                      "दिल्ली की अतिरिक्त सब्सिडी और प्रोत्साहन उसी के ज़रिए मिलते हैं।"}[L]
+                      "meter. For Delhi's top-up, register on solar.delhi.gov.in and give your electricity company your bank "
+                      "details: it comes in your first bill after the net meter.",
+                "hi": "pmsuryaghar.gov.in पर आवेदन करें। आपकी बिजली कंपनी (BSES, टाटा पावर-DDL या NDMC) नेट मीटर लगाती है। "
+                      "दिल्ली की अतिरिक्त सब्सिडी के लिए solar.delhi.gov.in पर पंजीकरण करें और बिजली कंपनी को अपने बैंक की "
+                      "जानकारी दें: यह नेट मीटर के बाद आपके पहले बिल में मिलती है।"}[L]
 
     def notes(self, L, units, after_units, kw, income):
         out = []
         if units <= 200:
             out.append({"en": "Your bill is already ₹0 under the Delhi free-200-units scheme, so most of your return comes "
-                              "from the generation incentive and surplus export credit.",
-                        "hi": "दिल्ली की 200 यूनिट मुफ़्त योजना से आपका बिल पहले ही ₹0 है, इसलिए आपका ज़्यादातर फ़ायदा उत्पादन "
-                              "प्रोत्साहन और ग्रिड को दी गई अतिरिक्त बिजली के क्रेडिट से आता है।"}[L])
+                              "from the credit for surplus units sent to the grid.",
+                        "hi": "दिल्ली की 200 यूनिट मुफ़्त योजना से आपका बिल पहले ही ₹0 है, इसलिए आपका ज़्यादातर फ़ायदा ग्रिड को "
+                              "दी गई अतिरिक्त बिजली के क्रेडिट से आता है।"}[L])
+        if units <= self.FREE_ROUTE_UNITS:
+            out.append({"en": "You use 400 units a month or less, so you may qualify for Delhi's free rooftop solar: a 2 or "
+                              "3 kW system with nothing to pay upfront, from a vendor the government selects. Register your "
+                              "consent on solar.delhi.gov.in. Vendor selection was still pending in November 2026.",
+                        "hi": "आप महीने में 400 यूनिट या कम इस्तेमाल करते हैं, इसलिए आपको दिल्ली का मुफ़्त रूफ़टॉप सोलर मिल सकता "
+                              "है: 2 या 3 kW का सिस्टम, पहले कुछ नहीं देना, सरकार द्वारा चुना गया वेंडर। solar.delhi.gov.in पर "
+                              "अपनी सहमति दर्ज करें। नवंबर 2026 तक वेंडर चुने जाने बाकी थे।"}[L])
         return out
 
 

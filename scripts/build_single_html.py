@@ -10,6 +10,7 @@
 Writes dist/SuryaWatch.html. Needs internet when used (server, map, fonts), like the website.
 """
 import argparse
+import base64
 import json
 import os
 import re
@@ -21,6 +22,18 @@ WEB_DIR = os.path.join(ROOT, "frontend")
 def read(*parts):
     with open(os.path.join(WEB_DIR, *parts), encoding="utf-8") as f:
         return f.read()
+
+
+def inline_images(css):
+    """url("img/x.webp") -> a data: URL, so the one-file app needs no image files."""
+    mime = {"webp": "image/webp", "png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "svg": "image/svg+xml"}
+
+    def data_url(m):
+        path = m.group(2)
+        with open(os.path.join(WEB_DIR, *path.split("/")), "rb") as f:
+            b64 = base64.b64encode(f.read()).decode()
+        return f'url("data:{mime[path.rsplit(".", 1)[-1].lower()]};base64,{b64}")'
+    return re.sub(r"""url\((["']?)(img/[^"')]+)\1\)""", data_url, css)
 
 
 def script(code):
@@ -40,7 +53,7 @@ def main():
              f"window.SURYAWATCH_WEB = {json.dumps(a.web.strip().rstrip('/'))};"
     swaps = {
         '<link rel="stylesheet" href="vendor/leaflet/leaflet.css">': "<style>\n" + leaflet_css + "\n</style>",
-        '<link rel="stylesheet" href="style.css">': "<style>\n" + read("style.css") + "\n</style>",
+        '<link rel="stylesheet" href="style.css">': "<style>\n" + inline_images(read("style.css")) + "\n</style>",
         '<script src="vendor/leaflet/leaflet.js"></script>': script(read("vendor", "leaflet", "leaflet.js")),
         '<script src="config.js"></script>': script(config),
         '<script src="i18n.js"></script>': script(read("i18n.js")),

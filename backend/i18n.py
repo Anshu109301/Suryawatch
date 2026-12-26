@@ -56,7 +56,7 @@ TEXT = {
         "plan.load": "Your sanctioned load is {load} kW. Many DISCOMs limit rooftop solar to the sanctioned load, so you "
                      "may need to raise it to {kw} kW or choose a smaller system. Check with your DISCOM.",
         "plan.zero_bill": "Your bill is already ₹0 under the Delhi free-200-units scheme, so most of your return comes "
-                          "from the generation incentive and surplus export credit.",
+                          "from the credit for surplus units sent to the grid.",
         "plan.roof": "Your roof, not your usage, limits the system size.",
         "as.roof": "{m2} m² of shade-free roof per kW; {pct}% of the roof usable",
         "as.pr": "Performance ratio {pr}, tilt gain {tilt}, {deg}% panel ageing per year",
@@ -136,8 +136,8 @@ TEXT = {
                          "शाम 5:45 बजे डिस्प्ले की फ़ोटो लें।",
         "plan.load": "आपका स्वीकृत लोड {load} kW है। कई बिजली कंपनियाँ रूफ़टॉप सोलर को स्वीकृत लोड तक सीमित रखती हैं, इसलिए "
                      "आपको लोड बढ़ाकर {kw} kW करना पड़ सकता है या छोटा सिस्टम चुनना पड़ सकता है। अपनी बिजली कंपनी से पूछ लें।",
-        "plan.zero_bill": "दिल्ली की 200 यूनिट मुफ़्त योजना से आपका बिल पहले ही ₹0 है, इसलिए आपका ज़्यादातर फ़ायदा उत्पादन "
-                          "प्रोत्साहन और ग्रिड को दी गई अतिरिक्त बिजली के क्रेडिट से आएगा।",
+        "plan.zero_bill": "दिल्ली की 200 यूनिट मुफ़्त योजना से आपका बिल पहले ही ₹0 है, इसलिए आपका ज़्यादातर फ़ायदा ग्रिड "
+                          "को दी गई अतिरिक्त बिजली के क्रेडिट से आएगा।",
         "plan.roof": "सिस्टम का आकार आपकी खपत से नहीं, आपकी छत की जगह से तय हुआ है।",
         "as.roof": "हर kW के लिए {m2} वर्ग मीटर छाया-रहित छत; छत का {pct}% हिस्सा इस्तेमाल लायक",
         "as.pr": "परफ़ॉर्मेंस रेशियो {pr}, झुकाव से फ़ायदा {tilt}, हर साल पैनलों में {deg}% गिरावट",

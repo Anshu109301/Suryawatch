@@ -42,10 +42,16 @@ Built for **Environmental Hacks 2026** (WeMakeDevs × AWS), **Track 03: Waste an
 - **Read your electricity bill with AI.** Upload a Photo, and Amazon Bedrock identifies the monthly units, electricity provider (DISCOM), and sanctioned load in your bill. Your bill's photo is not stored, and your name, address, account number, and other personal details are not scanned.
 - **State rules for Delhi, Uttar Pradesh, Haryana and Punjab.** SuryaWatch picks the state from the map (or from the electricity company on a bill photo) and applies that state's:
   - tariff slabs and free-unit schemes (Delhi's free 200 units, Punjab's free 300 units),
-  - state subsidy on top of PM Surya Ghar (Delhi ₹10,000/kW up to ₹30,000; UP ₹15,000/kW up to ₹30,000; Haryana by family income; none in Punjab),
-  - Delhi's generation incentive.
+  - state subsidy on top of PM Surya Ghar (Delhi ₹26,000/kW up to 3 kW, at most ₹78,000, under the September 2026 amendment; UP ₹15,000/kW up to ₹30,000; Haryana by family income; none in Punjab),
+  - Delhi's free rooftop solar route for homes using up to 400 units a month (flagged in the plan).
 - **Rules in your state:** a card with the subsidy, free electricity, tariff, net metering rules, how to apply, the electricity companies, and the laws and schemes behind them, each with its source. Other states get only the central subsidy, and the app says so.
-- **Compare your estimated monthly Solar generation with your electricity usage.** You can also look at the assumptions behind your calculations and the nine-step process to apply for PM Surya Ghar.
+- **Compare your estimated monthly Solar generation with your electricity usage.** You can also look at the assumptions behind your calculations.
+
+**Subsidy (Get your subsidy)**
+- Our survey found subsidy paperwork the second-biggest barrier, so every plan links to a **personal paperwork checklist** for its state: ten steps from "check you can apply" to the subsidy in your bank, each marked with who does it (you, the vendor, the electricity company or the government), the documents it needs, rough time, and the official site.
+- **Ways to go solar** for the family: Delhi's free rooftop route (up to 400 units a month), buying your own with the subsidy, a solar loan, or a housing-society system.
+- **Documents to keep ready**, and **why applications get stuck** (vendor's phone number used, name mismatch, non-DCR panels, installing before approval).
+- Tick steps off as you go (kept on the phone), print it in black and white, or share it on WhatsApp. English and Hindi.
 - **Share your solar plan on WhatsApp** or select **We installed this** to begin tracking your rooftop. SuryaWatch then uses the plan's estimated yearly generation as a target to compare with your system's performance to monitor its production.
 
 **Watch**
@@ -62,21 +68,27 @@ Built for **Environmental Hacks 2026** (WeMakeDevs × AWS), **Track 03: Waste an
 - **Promised vs got:** actual units against the installer's promise or the plan, using the inverter's lifetime counter, so missed days still count.
 - **Cleaning effect** (before vs after a cleaning) and a green **day-by-day calendar**.
 - **Evening email alerts** at 7:30 PM IST: dust (with the best day to clean), faults, smog days, no reading yet, and warnings for heavy smog or rain tomorrow.
-- **Ask SuryaWatch:** a helper on Amazon Bedrock that answers questions in English or Hindi using the user's own numbers and checked scheme facts.
+- **Ask Surya about this day:** one tap hands the day's question to Surya (below).
 
 **Pool (Solar Pooling)**
 - Plan one system for 2 to 6 families on one roof, such as the floors of a builder-floor house, or neighbours where only one roof gets full sun.
 - Four ways to split: by each family's use, by money put in, equal shares, or **best saving for the group**. That one searches every split, in quarter-panel steps, for the one that saves the most on the state's slab tariff and free units.
 - Works in all four states. Outside Delhi it warns that virtual net metering for neighbours is not confirmed yet, so the families should get it in writing first.
 - Each family sees its share, what it pays, its units a month, its bill before and after, and its payback.
-- **What support would change:** a side-by-side what-if with the PM Surya Ghar housing-society rate (₹18,000 per kW) and Delhi's generation incentive, because no subsidy is assumed for shared systems today.
+- **What support would change:** a side-by-side what-if with the support a housing society gets (PM Surya Ghar ₹18,000 per kW, plus Delhi's ₹11,000 per kWp), because no subsidy is assumed for shared systems today.
 - A saved pool gets its own link with a **fair-share record**: payments towards the cost, shared costs split by share, whose turn it is to clean, and share changes. It warns when there are more than the two changes a year proposed in DERC's 2025 draft amendment.
 - Link the pool to its Watch rooftop to see each family's units every month.
 - A step-by-step setup checklist for virtual net metering in Delhi, and a **printable sharing agreement** (a draft for a lawyer to check).
 
+**Surya, the AI agent (every tab)**
+- A chat in English or Hindi, by typing or speaking (mic button in Chrome; answers can be read aloud).
+- Surya is an agent, not just a chatbot: on Amazon Nova (Bedrock Converse with tool use) it calls SuryaWatch's own tools to make a plan, work out the central and state subsidy, find the next paperwork step from the family's ticked checklist, list the documents, read the day's result for the rooftop open in Watch, or split a pool. Every number in an answer comes from the same code as the app, so Surya can't invent a subsidy.
+- It only sees the rooftop the user already has open (the app sends it; the model can't ask for another), never asks for Aadhaar or bank numbers, and keeps to rooftop solar.
+- If Bedrock can't be reached, Surya still answers the common questions (subsidy, next step, documents, Delhi's free route, today's result) from the same tools, clearly labelled as a quick answer.
+
 **Everywhere**
 - **English | हिंदी** switch for the whole app, including results, forecasts, reports and WhatsApp text.
-- Phone-first layout, light theme, readable serif type.
+- Phone-first layout and light theme from the SuryaWatch design kit (Dec 2026): Inter type, a page hero for every tab, white cards on a soft ivory backdrop, and Surya's mascot as the chat launcher. Images are small WebP files in frontend/img/ (about 330 KB in all); the one-file Android build embeds them.
 - An **Android app** from a single self-contained HTML file. It asks for the server address on first launch.
 
 ## How a daily check works

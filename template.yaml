@@ -21,6 +21,9 @@ Globals:
         TABLE_NAME: !Ref DataTable
         PHOTO_BUCKET: !Ref PhotoBucket
         MODEL_ID: !Ref BedrockModelId
+        # The "us." Nova inference profiles can only be called from a US region, so Bedrock runs in N. Virginia
+        # while the rest of the stack stays in Sydney (enable Nova there under Bedrock > Model access)
+        BEDROCK_REGION: us-east-1
         ALERT_TOPIC_ARN: !Ref AlertsTopic
         APP_URL: !Sub https://main.${WebApp.DefaultDomain}
 

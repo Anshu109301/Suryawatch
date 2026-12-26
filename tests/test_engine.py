@@ -80,9 +80,9 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(planner.central_subsidy(2), 60000)
         self.assertEqual(planner.central_subsidy(3), 78000)
         self.assertEqual(planner.central_subsidy(6), 78000)
-        self.assertEqual(planner.delhi_capital_subsidy(1.1), 11000)    # Delhi top-up (May 2025): Rs 10,000/kW
-        self.assertEqual(planner.delhi_capital_subsidy(3), 30000)
-        self.assertEqual(planner.delhi_capital_subsidy(8), 30000)      # capped at Rs 30,000
+        self.assertEqual(planner.delhi_capital_subsidy(1.1), 28600)    # Delhi top-up (Sept 2026): Rs 26,000/kW
+        self.assertEqual(planner.delhi_capital_subsidy(3), 78000)
+        self.assertEqual(planner.delhi_capital_subsidy(8), 78000)      # only up to 3 kW, at most Rs 78,000
 
     def test_typical_delhi_home(self):
         r = planner.plan({"lat": DELHI[0], "lon": DELHI[1], "roof_area_m2": 60, "monthly_units": 450, "state": "delhi"})
@@ -90,7 +90,8 @@ class PlannerTests(unittest.TestCase):
         self.assertTrue(3.0 <= r["system_kw"] <= 4.0, r["system_kw"])
         self.assertTrue(1350 < r["yield_kwh_per_kwp"] < 1650)
         self.assertEqual(r["net_cost"], r["gross_cost"] - r["central_subsidy"] - r["state_subsidy"])
-        self.assertTrue(2 < r["payback_years"] < 8, r["payback_years"])
+        self.assertTrue(1 < r["payback_years"] < 8, r["payback_years"])
+        self.assertEqual(r["yearly_gbi_first5"], 0)                      # no generation incentive for new homes
         self.assertEqual(len(r["months"]), 12)
 
     def test_small_roof_limits_size(self):

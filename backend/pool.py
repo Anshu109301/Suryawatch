@@ -267,14 +267,16 @@ def plan(req: dict) -> dict:
             "benefit_25y": round(lifetime, 0),
         })
 
-    # what-if: the same support a housing society gets (PM Surya Ghar Rs 18,000/kW) plus the Delhi generation
-    # incentive for 5 years. Shown side by side so families (and policymakers) see what support would change.
-    w_subsidy = min(SOCIETY_RATE * kw, gross)
+    # what-if: the same support a housing society gets (PM Surya Ghar Rs 18,000/kW, plus the state's own top-up for
+    # societies, e.g. Delhi's Rs 11,000/kWp) and any generation incentive. Shown side by side so families (and
+    # policymakers) see what support would change.
+    w_rate = SOCIETY_RATE + st.society_rate()
+    w_subsidy = min(w_rate * kw, gross)
     w_net = gross - w_subsidy
     w_costs = split_rupees(w_net, shares)
     w_gbi = yearly_gen * st.gbi_rate(kw)
     what_if = {"subsidy": round(w_subsidy, 0), "net_cost": round(w_net, 0), "gbi_year": round(w_gbi, 0),
-               "rate_per_kw": SOCIETY_RATE, "members": []}
+               "rate_per_kw": w_rate, "central_rate": SOCIETY_RATE, "state_rate": st.society_rate(), "members": []}
     for i, row in enumerate(rows):
         pb, life = payback_and_lifetime(w_costs[i], row["saving_year"], w_gbi * shares[i])
         pb = None if shares[i] == 0 else pb

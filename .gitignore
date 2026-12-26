@@ -7,3 +7,7 @@ __pycache__/
 data/
 dist/
 Claude outputs/
+
+# design-kit originals and the big mascot PNG: the app uses the small copies in frontend/img/
+SuryaWatch-Design-Kit.zip
+Sunglassed sun mascot with pointed rays.png
