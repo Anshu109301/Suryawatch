@@ -82,8 +82,10 @@
   }
 
   function setLocation(lat, lon, zoom) {
-    loc.lat = lat; loc.lon = lon;
-    detectState(lat, lon, (key, name) => {
+    loc.lat = lat; loc.lon = lon; loc.area = null;
+    if ($("lat-in")) { $("lat-in").value = lat.toFixed(5); $("lon-in").value = lon.toFixed(5); }
+    detectState(lat, lon, (key, name, area) => {
+      if (loc.lat === lat && loc.lon === lon) loc.area = area;
       if (stateTouched) return;
       $("state").value = key;
       onStateChange(name);
@@ -167,21 +169,92 @@
     $("area").value = Math.round($("area-unit").value === "sqft" ? v * SQFT_PER_M2 : v / SQFT_PER_M2);
   };
 
+  // ------------------------------------------------------------------ search: a place, typed coordinates or a map link
+  // Two free geocoders (OpenStreetMap's Nominatim, then Photon), up to 5 matches each; shorter versions of the query
+  // are tried if the full address isn't found (house and block numbers often aren't on the map).
+  function parseCoords(text) {
+    const s = String(text || "").trim();
+    const m = s.match(/@(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/)
+      || s.match(/[?&](?:q|query|ll|center|destination)=(-?\d{1,2}(?:\.\d+)?)(?:,|%2C)\s*(-?\d{1,3}(?:\.\d+)?)/i)
+      || s.match(/^(-?\d{1,2}(?:\.\d+)?)\s*°?\s*[NS]?\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*°?\s*[EW]?$/i);
+    if (!m) return null;
+    const lat = parseFloat(m[1]), lon = parseFloat(m[2]);
+    return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null;
+  }
+  const inIndia = (p) => p.lat >= 6 && p.lat <= 37.5 && p.lon >= 68 && p.lon <= 97.5;
+  const uniqJoin = (xs) => xs.filter((x, i, a) => x && a.indexOf(x) === i).join(", ");
+  async function geoNominatim(q) {
+    const res = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=in&q=" + encodeURIComponent(q),
+      { headers: { "Accept-Language": "en" } });
+    if (!res.ok) throw new Error("search " + res.status);
+    return (await res.json()).map((h) => ({ lat: parseFloat(h.lat), lon: parseFloat(h.lon), label: h.display_name }));
+  }
+  async function geoPhoton(q) {
+    const near = loc.lat !== null ? `&lat=${loc.lat}&lon=${loc.lon}` : "&lat=28.61&lon=77.21";
+    const res = await fetch(`https://photon.komoot.io/api/?limit=5&bbox=68,6,97.5,37.5${near}&q=` + encodeURIComponent(q));
+    if (!res.ok) throw new Error("search " + res.status);
+    return ((await res.json()).features || []).filter((f) => String(f.properties.countrycode || "").toUpperCase() === "IN")
+      .map((f) => { const p = f.properties;
+        return { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0],
+                 label: uniqJoin([p.name, p.street, p.locality, p.district, p.city, p.county, p.state]) }; });
+  }
+  function hideResults() { const box = $("search-results"); box.hidden = true; box.innerHTML = ""; }
+  function pickPlace(h) {
+    setLocation(h.lat, h.lon, 17);
+    say($("map-hint"), "Found: {place}. Click your exact roof, then draw its outline, or type the area below.",
+      { place: String(h.label || "").split(",").slice(0, 3).join(",") });
+  }
+  function showResults(hits) {
+    const box = $("search-results");
+    box.innerHTML = `<div class="sr-head">${esc(t("Not the right place? Pick another match:"))}</div>` +
+      hits.map((h, i) => `<button type="button" data-i="${i}">${esc(h.label)}</button>`).join("");
+    box.querySelectorAll("button").forEach((b) => (b.onclick = () => { pickPlace(hits[+b.dataset.i]); hideResults(); }));
+    box.hidden = false;
+  }
+  function goToCoords(lat, lon) {
+    hideResults();
+    if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) {
+      say($("map-hint"), "Latitude is between -90 and 90 and longitude between -180 and 180, for example 28.7041 and 77.1025.");
+      return;
+    }
+    setLocation(lat, lon, 18);
+    if (!inIndia({ lat, lon })) say($("map-hint"), "That point is outside India; SuryaWatch's rules cover Indian states. Check the numbers.");
+  }
   async function search() {
     const q = $("search").value.trim();
+    hideResults();
     if (!q) return;
+    const c = parseCoords(q);
+    if (c) { goToCoords(c.lat, c.lon); return; }
     say($("map-hint"), "Searching...");
-    try {
-      const url = "https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=" + encodeURIComponent(q);
-      const res = await fetch(url, { headers: { "Accept-Language": "en" } });
-      const hits = await res.json();
-      if (!hits.length) { say($("map-hint"), "No match. Try a nearby landmark or locality."); return; }
-      setLocation(parseFloat(hits[0].lat), parseFloat(hits[0].lon), 18);
-      say($("map-hint"), "Found. Click your exact roof, then draw its outline.");
-    } catch (_) {
-      say($("map-hint"), "Search is unavailable. Click your home on the map instead.");
+    const parts = q.split(",").map((x) => x.trim()).filter(Boolean);
+    // the full query, then without the house or block number, then just the area or city
+    const tries = [q].concat(parts.slice(1).map((_, i) => parts.slice(i + 1).join(", ")))
+      .filter((x, i, a) => x && a.indexOf(x) === i).slice(0, 3);
+    let hits = [], errors = 0;
+    search: for (const qq of tries) {
+      for (const geo of [geoNominatim, geoPhoton]) {
+        try { hits = await geo(qq); } catch (_) { errors++; hits = []; }
+        if (hits.length) break search;
+      }
     }
+    if (!hits.length) {
+      say($("map-hint"), errors >= tries.length * 2
+        ? "Search is unavailable right now. Type the latitude and longitude below, or click your home on the map."
+        : "No match. Try a nearby landmark or locality, or type the latitude and longitude below.");
+      return;
+    }
+    pickPlace(hits[0]);
+    if (hits.length > 1) showResults(hits.slice(1));
   }
+  const coordGo = () => {
+    const both = parseCoords($("lat-in").value);              // a pasted "28.70, 77.10" in the first box works too
+    const lat = both ? both.lat : parseFloat(String($("lat-in").value).replace(",", "."));
+    const lon = both ? both.lon : parseFloat(String($("lon-in").value).replace(",", "."));
+    goToCoords(lat, lon);
+  };
+  $("coord-btn").onclick = coordGo;
+  ["lat-in", "lon-in"].forEach((id) => $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); coordGo(); } }));
   $("search-btn").onclick = search;
   $("search").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); search(); } });
   $("locate-btn").onclick = () => {
@@ -199,17 +272,28 @@
   let stateTouched = false;
   const stateTimers = {};
   // OpenStreetMap's reverse lookup gives the state's name for a point; unknown states become "other"
+  const areaCache = {};
+  function reverseLookup(lat, lon) {
+    const k = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+    if (!areaCache[k]) {
+      areaCache[k] = fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&lat=${lat}&lon=${lon}`,
+        { headers: { "Accept-Language": "en" } }).then((r) => r.json()).then((j) => j.address || null)
+        .catch(() => { delete areaCache[k]; return null; });
+    }
+    return areaCache[k];
+  }
+  // the district and locality the map gives, which name the electricity company (discoms.py)
+  const areaOf = (a) => (a ? { district: a.state_district || a.county || a.city_district || "",
+    place: uniqJoin([a.suburb, a.neighbourhood, a.quarter, a.city_district, a.city, a.town, a.village]) } : null);
+  const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
   function detectState(lat, lon, apply, slot = "plan") {
     clearTimeout(stateTimers[slot]);
     stateTimers[slot] = setTimeout(async () => {
-      try {
-        const url = `https://nominatim.openstreetmap.org/reverse?format=json&zoom=5&lat=${lat}&lon=${lon}`;
-        const res = await fetch(url, { headers: { "Accept-Language": "en" } });
-        const a = (await res.json()).address || {};
-        const name = a.state || a.region || "";
-        if (a.country_code && a.country_code !== "in") return;
-        if (name) apply(STATE_KEYS[name.toLowerCase()] || "other", name);
-      } catch (_) { /* offline or blocked: the person picks the state */ }
+      const a = await reverseLookup(lat, lon);
+      if (!a) return;                       // offline or blocked: the person picks the state
+      const name = a.state || a.region || "";
+      if (a.country_code && a.country_code !== "in") return;
+      if (name) apply(STATE_KEYS[name.toLowerCase()] || "other", name, areaOf(a));
     }, 500);
   }
 
@@ -236,7 +320,16 @@
   }
   $("state").addEventListener("change", () => { stateTouched = true; onStateChange(null); });
 
-  function rulesHtml(x) {
+  function companyHtml(x, d) {
+    const row = (label, html) => `<div class="company"><dt>${t(label)}</dt><dd>${html}</dd></div>`;
+    if (!d) return x.discoms ? row("Electricity companies", esc(x.discoms)) : "";
+    const others = d.others && d.others.length ? `<br><span class="src">${esc(t(d.name ? "Others in {state}: {list}" : "Companies in {state}: {list}",
+      { state: x.name, list: d.others.join(", ") }))}</span>` : "";
+    if (!d.name) return d.others && d.others.length ? row("Your electricity company", `${esc(d.note)}${others}`) : "";
+    const site = d.site ? ` · <a href="${esc(d.site)}" target="_blank" rel="noopener">${esc(hostOf(d.site))}</a>` : "";
+    return row("Your electricity company", `<b>${esc(d.name)}</b>${site}<br><span class="src">${esc(d.note)}</span>${others}`);
+  }
+  function rulesHtml(x, discom) {
     if (!x) return "";
     const row = (label, text) => (text ? `<div><dt>${t(label)}</dt><dd>${esc(text)}</dd></div>` : "");
     const laws = x.laws.map((l) => `<li><b>${esc(l.title)}.</b> ${esc(l.text)} <span class="src">${l.url
@@ -245,13 +338,13 @@
     return `<section class="rules" aria-label="${esc(title)}">
       <h3>${esc(title)}</h3>
       <dl>
+        ${companyHtml(x, discom)}
         ${row("State subsidy", x.subsidy)}
         ${row("Free electricity", x.free)}
         ${row("Generation incentive", x.gbi)}
         ${row("Electricity rates", x.tariff)}
         ${row("Net metering", x.metering)}
         ${row("How to apply", x.apply)}
-        ${row("Electricity companies", x.discoms)}
       </dl>
       <details><summary>${esc(t("Laws and schemes ({n})", { n: x.laws.length }))}</summary><ul class="laws">${laws}</ul></details>
       <p class="hint">${esc(t("Checked {date}. Rules change, so confirm with your electricity company before you pay. This is not legal advice.", { date: x.checked }))}</p>
@@ -364,7 +457,7 @@
         <tr class="total"><td>${t("You pay")}</td><td>${inr(r.net_cost)}</td></tr>
       </table>
       <div id="plan-chart"></div>
-      ${rulesHtml(r.rules)}
+      ${rulesHtml(r.rules, r.discom)}
       <details><summary>${t("Where the yearly benefit comes from")}</summary><ul>
         <li>${t("Lower electricity bills: {rs} a year", { rs: inr(r.yearly_bill_saving) })}</li>
         ${r.yearly_gbi_first5 ? `<li>${t("Delhi generation incentive: {rs} a year for the first 5 years", { rs: inr(r.yearly_gbi_first5) })}</li>` : ""}
@@ -472,6 +565,8 @@
     body[kind === "units" ? "monthly_units" : "monthly_bill"] = usage;
     const btn = $("plan-btn");
     btn.disabled = true; btn.textContent = t("Working out your plan...");
+    const area = loc.area || areaOf(await within(reverseLookup(loc.lat, loc.lon), 3000));
+    if (area) Object.assign(body, area);
     try {
       await runPlan(body);
       if (window.innerWidth < 900) $("plan-result").scrollIntoView({ behavior: "smooth" });
@@ -534,7 +629,9 @@
     const todo = g.steps.filter((s) => !s.skip);
     const n = todo.filter((s) => done.has(s.id)).length;
     const next = todo.find((s) => !done.has(s.id));
-    const money = g.money ? `<div class="g-money">
+    const co = lastPlan && lastPlan.discom && lastPlan.discom.name && lastPlan.inputs.state === g.state
+      ? `<p class="hint g-company">${esc(t("Your electricity company: {name}", { name: lastPlan.discom.name }))} · ${esc(lastPlan.discom.note)}</p>` : "";
+    const money = g.money ? `${co}<div class="g-money">
         <div class="label">${esc(t("Subsidy for a {kw} kW system in {state}", { kw: g.money.kw, state: g.state_name }))}</div>
         <div class="big num">${inr(g.money.total)}</div>
         <div class="sub">${esc(t("PM Surya Ghar {c}", { c: inr(g.money.central) }))}${g.money.state ? " + " + esc(t("{state} {s}", { state: g.state_name, s: inr(g.money.state) })) : ""}</div>
@@ -1021,7 +1118,7 @@
   };
   $("d-switch").onclick = () => { safeSet(STORE_KEY, null); sys = null; $("w-dash").hidden = true; $("w-setup").hidden = false; };
 
-  // ------------------------------------------------------------------ helper (Amazon Bedrock, English or Hindi)
+  // ------------------------------------------------------------------ "Ask Surya about this" boxes (English or Hindi)
   const CHIPS = {
     plan: { en: ["What documents do I need?", "What is my next paperwork step?", "How does net metering work?"],
             hi: ["कौन से कागज़ चाहिए?", "कागज़ी कार्रवाई का अगला कदम क्या है?", "नेट मीटरिंग क्या है?"] },
@@ -1758,6 +1855,8 @@
     let body;
     try { body = poolBody(); } catch (ex) { err.textContent = ex.message; err.hidden = false; return; }
     btn.disabled = true; btn.textContent = t("Working out the pool...");
+    const area = areaOf(await within(reverseLookup(body.lat, body.lon), 3000));
+    if (area) Object.assign(body, area);
     try {
       await runPoolPlan(body);
       if (window.innerWidth < 900) $("pool-result").scrollIntoView({ behavior: "smooth" });
@@ -1839,7 +1938,7 @@
         <ol class="steps-list">${POOL_STEPS.map((x) => `<li>${esc(t(x))}</li>`).join("")}</ol>
         <p class="hint">${t("Rules change, so confirm each step with your electricity company. Delhi's rules: DERC (Group Net Metering and Virtual Net Metering for Renewable Energy) Guidelines, 2019, as amended.")}</p>
       </details>` : ""}
-      ${r.rules ? `<details class="rules-wrap"><summary>${esc(t("Rules in {state}", { state: r.rules.name }))}</summary>${rulesHtml(r.rules)}</details>` : ""}
+      ${r.rules ? `<details class="rules-wrap"><summary>${esc(t("Rules in {state}", { state: r.rules.name }))}</summary>${rulesHtml(r.rules, r.discom)}</details>` : ""}
       <div class="share-row">
         ${saved ? "" : `<button type="button" id="pool-save" class="btn small">${t("Save this pool and get its link")}</button>`}
         <button type="button" id="${saved ? "pp-print2" : "pool-print"}" class="btn small ghost">${t("Print the sharing agreement")}</button>
@@ -2109,8 +2208,8 @@
     btn.setAttribute("aria-label", LANG === "hi" ? "Switch to English" : "हिंदी में देखें");
   }
 
-  // ------------------------------------------------------------------ Surya, the AI agent (all tabs)
-  // The conversation lives on this page only. The server (surya.py) runs Amazon Nova with SuryaWatch's own tools, so
+  // ------------------------------------------------------------------ Surya, the helper (all tabs)
+  // The conversation lives on this page only. The server (surya.py) answers from SuryaWatch's own rules and tools, so
   // every number in an answer comes from the same code as the app.
   const SURYA_CHIPS = {
     en: ["How much subsidy will I get?", "What is my next paperwork step?", "Which documents do I need?",
@@ -2125,7 +2224,7 @@
     const plan = lastPlan ? { state: lastPlan.inputs.state, system_kw: lastPlan.system_kw, monthly_units: lastPlan.inputs.monthly_units,
       net_cost: lastPlan.net_cost, central_subsidy: lastPlan.central_subsidy, state_subsidy: lastPlan.state_subsidy,
       payback_years: lastPlan.payback_years, lat: lastPlan.inputs.lat, lon: lastPlan.inputs.lon, roof_m2: lastPlan.inputs.roof_area_m2,
-      income: lastPlan.inputs.income } : {};
+      income: lastPlan.inputs.income, discom: lastPlan.discom && lastPlan.discom.name } : {};
     return { tab: tabFromHash(), state: st, income: (lastPlan && lastPlan.inputs.income) || f.income || null, plan,
              system_id: sys ? sys.system_id : null, done_steps: ((g.done || {})[st]) || [] };
   }
@@ -2138,7 +2237,7 @@
       : `<div class="s-row"><span class="surya-face s-ava" aria-hidden="true"></span><div class="s-msg s-bot">${m.note ? `<p class="s-note">${esc(m.note)}</p>` : ""}<p>${esc(m.text).replace(/\n/g, "<br>")}</p>
           <div class="s-acts">${(m.actions || []).map((a) => `<button type="button" class="btn small ghost" data-tab="${esc(a.tab)}">${esc(a.label)}</button>`).join("")}
           ${window.speechSynthesis ? `<button type="button" class="link-btn" data-say="${i}">${t("Listen")}</button>` : ""}</div>
-          <span class="s-by">${esc(m.mode === "ai" ? t("Surya · Amazon Nova on Bedrock") : t("Surya · quick answer from SuryaWatch's rules"))}</span></div></div>`).join("")
+          <span class="s-by">${esc(t("Surya · answers from SuryaWatch's own rules"))}</span></div></div>`).join("")
       + (surya.busy ? bot(`<p class="hint">${t("Surya is thinking...")}</p>`, " s-busy") : "");
     log.scrollTop = log.scrollHeight;
     log.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => {
@@ -2152,7 +2251,8 @@
       u.lang = m.lang === "hi" ? "hi-IN" : "en-IN";
       speechSynthesis.cancel(); speechSynthesis.speak(u);
     }));
-    $("surya-chips").innerHTML = surya.msgs.length ? "" : SURYA_CHIPS[LANG].map((q) => `<button type="button" class="chip">${esc(q)}</button>`).join("");
+    const last = surya.msgs[surya.msgs.length - 1];
+    $("surya-chips").innerHTML = surya.msgs.length && !(last && last.menu) ? "" : SURYA_CHIPS[LANG].map((q) => `<button type="button" class="chip">${esc(q)}</button>`).join("");
     $("surya-chips").querySelectorAll(".chip").forEach((c) => (c.onclick = () => suryaSend(c.textContent)));
   }
   async function suryaSend(text) {
@@ -2160,13 +2260,14 @@
     if (text.length < 2 || surya.busy) return;
     surya.msgs.push({ role: "user", text });
     surya.busy = true; suryaDraw();
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 28000);
     try {
-      const r = await api("/surya", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
-        messages: surya.msgs.slice(-12).map((m) => ({ role: m.role, text: m.text })), context: suryaContext(), lang: LANG }) });
-      surya.msgs.push({ role: "assistant", text: r.reply, actions: r.actions, mode: r.mode, note: r.note, lang: r.lang });
+      const r = await api("/surya", { method: "POST", headers: { "content-type": "application/json" }, signal: stop.signal,
+        body: JSON.stringify({ messages: surya.msgs.slice(-12).map((m) => ({ role: m.role, text: m.text })), context: suryaContext(), lang: LANG }) });
+      surya.msgs.push({ role: "assistant", text: r.reply, actions: r.actions, mode: r.mode, note: r.note, lang: r.lang, menu: r.menu });
     } catch (ex) {
-      surya.msgs.push({ role: "assistant", text: ex.message, mode: "error" });
-    } finally { surya.busy = false; suryaDraw(); }
+      surya.msgs.push({ role: "assistant", text: t("Surya couldn't answer just now. Please ask again in a moment."), mode: "error" });
+    } finally { clearTimeout(timer); surya.busy = false; suryaDraw(); }
   }
   function openSurya(question) {
     $("surya-panel").hidden = false;

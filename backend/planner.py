@@ -12,6 +12,7 @@ from __future__ import annotations
 import calendar
 import math
 
+import discoms
 import states
 from i18n import lang_of, tr
 from weather import monthly_ghi
@@ -175,6 +176,7 @@ def plan(req: dict) -> dict:
         "state_subsidy": round(sub_state, 0),
         "state_name": st.name[L],
         "rules": states.view(st.key, L),
+        "discom": discoms.locate(st.key, req.get("district"), req.get("place"), L),
         "net_cost": round(net_cost, 0),
         "yearly_bill_saving": round(bill_saving_y1, 0),
         "yearly_gbi_first5": round(gbi_y1, 0),

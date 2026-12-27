@@ -1,23 +1,17 @@
-"""Surya: SuryaWatch's AI agent. A conversation in English or Hindi that can also *do* things in the app.
+"""Surya: SuryaWatch's helper. A conversation in English or Hindi that can also *do* things in the app.
 
-Surya runs on Amazon Bedrock (Amazon Nova, Converse API with tool use). It never works numbers out itself: every
-rupee, kW, year or verdict comes from one of SuryaWatch's own tools below, the same code the app uses, so Surya
-can't invent a subsidy. The model only decides which tool to call and explains the result in plain words.
+Surya answers from SuryaWatch's own rules and tools, with no AI model: it recognises the question (subsidy, next
+paperwork step, documents, a plan for N units, Delhi's free route, today's result, sharing a roof) and fills the
+answer from the same code the app uses, so every rupee, kW, year or verdict is the app's own number and Surya can't
+invent one. It runs entirely inside SuryaWatch's server, so it needs no AI service and answers in well under a second.
 
 Tools: make_plan, subsidy_for, state_rules, paperwork_next_step, paperwork_documents, rooftop_day, split_pool.
-The user's rooftop is taken from the app's context, never from the model, so Surya can only see the system the
-user already has open.
-
-If Bedrock is unavailable (or SURYAWATCH_MOCK_AI=1 on a laptop), Surya still answers the common questions
-(subsidy, next paperwork step, documents, today's result, Delhi's free route) with a quick rule-based reply
-built from the same tools, clearly labelled as such.
+The user's rooftop is taken from the app's context, so Surya can only see the system the user already has open.
 
     chat([{"role": "user", "text": "How much subsidy for 3 kW in Delhi?"}], context={}, lang="en")
 """
 from __future__ import annotations
 
-import json
-import os
 import re
 
 import assistant
@@ -26,88 +20,12 @@ import planner
 import pool
 import states
 import watch
-from reader import DEFAULT_MODELS
 
 MAX_TURNS = 12            # messages kept from the conversation
 MAX_CHARS = 500           # per user message
-MAX_TOOL_ROUNDS = 4
-
 # a typical city in each state, when the user hasn't placed a roof on the map
 STATE_POINT = {"delhi": (28.6139, 77.2090), "up": (26.8467, 80.9462), "haryana": (28.4595, 77.0266),
                "punjab": (30.9010, 75.8573), "other": (28.6139, 77.2090)}
-
-SYSTEM = """You are Surya, the rooftop-solar helper inside the SuryaWatch app, for Indian families.
-You help people plan rooftop solar, get the PM Surya Ghar subsidy and their state's top-up, finish the paperwork,
-understand their rooftop's daily result, and share one roof with neighbours.
-Rules:
-- For ANY number (subsidy, cost, payback, system size, units, a day's result, a pool split) call a tool. Never work
-  out or guess amounts yourself, and never quote an amount that no tool or fact gave you.
-- SuryaWatch has its own rules for Delhi, Uttar Pradesh, Haryana and Punjab. For any other state use state "other"
-  with "place" set to its name, and say only the central subsidy is counted there.
-- Use the user's own details from the app context when they are there; ask one short question only if a tool
-  needs something you don't have (usually the state or monthly units).
-- Reply in {language}, in at most 110 words, in simple everyday words, as plain sentences or a short numbered list.
-  No tables, no headings, no markdown symbols like ** or #.
-- If you are not sure, say so and suggest asking the electricity company (DISCOM) or the installer.
-- Safety: never advise touching wiring or the inverter's insides, standing on panels or working near an unprotected
-  roof edge. Cleaning: plain water and a soft cloth, early morning or evening.
-- Never ask for Aadhaar, bank, card or account numbers or passwords. If someone shares one, tell them not to.
-- Only help with rooftop solar, electricity bills and SuryaWatch. Politely decline anything else.
-- You are an AI helper, not a lawyer or financial adviser; rules change, so point to the official portal for
-  final answers.
-"""
-
-STATE_ENUM = ["delhi", "up", "haryana", "punjab", "other"]
-INCOME_ENUM = ["below_1.8", "1.8_to_3", "above_3"]
-TOOLS = [
-    {"name": "make_plan",
-     "description": "Plan a rooftop solar system for a home: size, cost, subsidies, monthly benefit and payback, using "
-                    "SuryaWatch's planner and the state's rules. Use for 'is solar worth it', 'what size', 'what will "
-                    "I pay', 'how fast does it pay back'.",
-     "schema": {"type": "object", "properties": {
-         "state": {"type": "string", "enum": STATE_ENUM},
-         "place": {"type": "string", "description": "the state's name when state is 'other', e.g. Rajasthan"},
-         "monthly_units": {"type": "number", "description": "electricity units (kWh) used a month"},
-         "roof_area_m2": {"type": "number", "description": "whole roof area in square metres (default 60)"},
-         "income": {"type": "string", "enum": INCOME_ENUM, "description": "Haryana only: family income a year"}},
-         "required": ["state", "monthly_units"]}},
-    {"name": "subsidy_for",
-     "description": "Central PM Surya Ghar subsidy plus the state's top-up for a system size.",
-     "schema": {"type": "object", "properties": {
-         "state": {"type": "string", "enum": STATE_ENUM},
-         "place": {"type": "string", "description": "the state's name when state is 'other', e.g. Rajasthan"},
-         "kw": {"type": "number", "description": "system size in kW"},
-         "income": {"type": "string", "enum": INCOME_ENUM}},
-         "required": ["state", "kw"]}},
-    {"name": "state_rules",
-     "description": "A state's rooftop-solar rules: state subsidy, free electricity scheme, generation incentive, "
-                    "tariff, net metering, how to apply, electricity companies.",
-     "schema": {"type": "object", "properties": {"state": {"type": "string", "enum": STATE_ENUM}},
-                "required": ["state"]}},
-    {"name": "paperwork_next_step",
-     "description": "The next step of the subsidy paperwork for this user, from their ticked checklist: what to do, "
-                    "who does it and the documents it needs.",
-     "schema": {"type": "object", "properties": {"state": {"type": "string", "enum": STATE_ENUM}},
-                "required": ["state"]}},
-    {"name": "paperwork_documents",
-     "description": "The documents to keep ready for the subsidy, and common mistakes that get applications stuck.",
-     "schema": {"type": "object", "properties": {"state": {"type": "string", "enum": STATE_ENUM}},
-                "required": ["state"]}},
-    {"name": "rooftop_day",
-     "description": "The day's result for the user's own rooftop in Watch: verdict (dust, smog, fault, healthy), "
-                    "performance and rupees lost. Only works if the user has a rooftop open in the app.",
-     "schema": {"type": "object", "properties": {"date": {"type": "string", "description": "YYYY-MM-DD; default today"}}}},
-    {"name": "split_pool",
-     "description": "Share one rooftop system among 2-6 families fairly: each family's share, what it pays, its bill "
-                    "before and after, and payback.",
-     "schema": {"type": "object", "properties": {
-         "state": {"type": "string", "enum": STATE_ENUM},
-         "roof_area_m2": {"type": "number"},
-         "families": {"type": "array", "items": {"type": "object", "properties": {
-             "name": {"type": "string"}, "monthly_units": {"type": "number"}}, "required": ["monthly_units"]}}},
-         "required": ["state", "families"]}},
-]
-
 
 # ----------------------------------------------------------------------------------------------- the tools
 def _state(x, ctx):
@@ -241,7 +159,7 @@ def run_tool(name, args, ctx, L):
         return fn(args if isinstance(args, dict) else {}, ctx, L)
     except (ValueError, watch.NotFound) as exc:
         return {"error": str(exc)}
-    except Exception as exc:          # a data source failed: tell the model, don't crash the chat
+    except Exception as exc:          # a data source failed: say so, don't crash the chat
         print(f"surya tool {name} failed: {exc}")
         return {"error": "That information isn't available right now."}
 
@@ -282,63 +200,11 @@ def clean_context(raw) -> dict:
 
 
 def chat(messages, context=None, lang=None) -> dict:
+    """Answer the last question from SuryaWatch's own rules and tools (no AI model is called)."""
     msgs = clean_messages(messages)
     ctx = clean_context(context)
     L = assistant.detect_lang(msgs[-1]["text"], lang)
-    if os.environ.get("SURYAWATCH_MOCK_AI") == "1":
-        return quick_reply(msgs[-1]["text"], ctx, L)
-    try:
-        import boto3
-        from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
-    except ImportError:
-        return quick_reply(msgs[-1]["text"], ctx, L)
-
-    language = "Hindi (Devanagari script, simple everyday Hindi)" if L == "hi" else "English"
-    system = [{"text": SYSTEM.replace("{language}", language)},
-              {"text": assistant.FACTS},
-              {"text": "App context (the user's own details; may be empty): " + json.dumps(ctx, ensure_ascii=False)}]
-    convo = [{"role": m["role"], "content": [{"text": m["text"]}]} for m in msgs]
-    tool_config = {"tools": [{"toolSpec": {"name": t["name"], "description": t["description"],
-                                           "inputSchema": {"json": t["schema"]}}} for t in TOOLS]}
-    client = boto3.client("bedrock-runtime", region_name=os.environ.get("BEDROCK_REGION") or os.environ.get("AWS_REGION") or "us-east-1")
-    for model in dict.fromkeys([m for m in [os.environ.get("MODEL_ID")] + DEFAULT_MODELS if m]):
-        used, turn = [], list(convo)
-        try:
-            for _ in range(MAX_TOOL_ROUNDS + 1):
-                resp = client.converse(modelId=model, system=system, messages=turn, toolConfig=tool_config,
-                                       inferenceConfig={"maxTokens": 600, "temperature": 0.2})
-                out = resp["output"]["message"]
-                calls = [c["toolUse"] for c in out.get("content", []) if "toolUse" in c]
-                if resp.get("stopReason") != "tool_use" or not calls:
-                    text = "".join(c.get("text", "") for c in out.get("content", [])).strip()
-                    text = re.sub(r"<thinking>.*?</thinking>", "", text, flags=re.S).strip()
-                    return {"reply": tidy(text), "lang": L, "model": model, "tools": used,
-                            "actions": actions_for(used, L), "mode": "ai"}
-                turn.append(out)
-                results = []
-                for c in calls[:4]:
-                    used.append(c["name"])
-                    res = run_tool(c["name"], c.get("input") or {}, ctx, L)
-                    results.append({"toolResult": {"toolUseId": c["toolUseId"],
-                                                   "content": [{"text": json.dumps(res, ensure_ascii=False)}],
-                                                   "status": "error" if "error" in res else "success"}})
-                turn.append({"role": "user", "content": results})
-            break                                   # too many tool rounds: fall back to the quick reply
-        except NoCredentialsError:
-            break
-        except (ClientError, BotoCoreError) as exc:
-            print(f"Surya: Bedrock model {model} failed: {exc}")
-            continue
-    out = quick_reply(msgs[-1]["text"], ctx, L)
-    out["note"] = {"en": "Surya's AI is busy, so this is a quick answer from SuryaWatch's own rules.",
-                   "hi": "सूर्य का AI अभी व्यस्त है, इसलिए यह SuryaWatch के अपने नियमों से छोटा जवाब है।"}[L]
-    return out
-
-
-def tidy(text: str) -> str:
-    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
-    text = re.sub(r"^#+\s*", "", text, flags=re.M)
-    return text.strip() or "…"
+    return quick_reply(msgs[-1]["text"], ctx, L)
 
 
 def actions_for(used, L) -> list[dict]:
@@ -353,10 +219,15 @@ def actions_for(used, L) -> list[dict]:
 # ----------------------------------------------------------------------------------------------- quick replies
 INTENTS = [
     ("plan", r"\d+\s*(?:units?|यूनिट)"),
-    ("documents", r"document|papers?\b|kagaz|कागज़|कागज|दस्तावेज|डॉक्यूमेंट"),
+    # "कागज़ी कार्रवाई" means paperwork (a next-step question), so only a bare "कागज़" counts as documents
+    ("documents", r"document|papers?\b|kagaz\b|कागज़(?!ी)|कागज(?!ी|़)|दस्तावेज|डॉक्यूमेंट"),
     ("next", r"next|step|paperwork|apply|application|portal|अगला|कदम|आवेदन|प्रक्रिया|पोर्टल"),
     ("free", r"\bfree\b|zero upfront|मुफ़्त|मुफ्त|फ्री"),
+    ("netmeter", r"net[\s-]?meter|नेट मीटर"),
+    ("cleanhow", r"how.{0,20}clean|clean.{0,30}safe|साफ़ करें|साफ करें|सुरक्षित"),
+    ("meaning", r"what does .{0,30}mean|\bmean\b|मतलब"),
     ("today", r"today|output|drop|verdict|dust|smog|clean|आज|कम|धूल|स्मॉग|सफ़ाई|सफाई|नतीजा"),
+    ("pool", r"share|sharing|pool|neighbou?r|builder floor|joint famil|साझा|शेयर|पड़ोस|मिलकर|पूल"),
     ("subsidy", r"subsid|how much|kitna|kitni|सब्सिडी|कितना|कितनी|पैसा|लागत|cost|pay ?back|worth"),
 ]
 
@@ -408,7 +279,7 @@ def _state_from(text, ctx, L="en"):
 
 
 def quick_reply(text: str, ctx: dict, L: str) -> dict:
-    """A rule-based answer from SuryaWatch's own tools, for when the AI model can't be reached."""
+    """Surya's answer: the question's intent, filled in from SuryaWatch's own tools."""
     st, place = _state_from(text, ctx, L)
     ctx = {**ctx, "state": st}
     caveat = state_caveat(st, ctx.get("income"), L, place)
@@ -472,15 +343,57 @@ def quick_reply(text: str, ctx: dict, L: str) -> dict:
                  "hi": "दिल्ली में महीने में 400 यूनिट तक वाले घरों को 2 या 3 kW का सिस्टम बिना पहले पैसे दिए मिल सकता है, "
                        "सरकार द्वारा चुने गए वेंडर से। solar.delhi.gov.in पर अपने CA नंबर से सहमति दर्ज करें। नवंबर 2026 तक "
                        "वेंडर चुने जाने बाकी थे।"}[L]
+    elif intent == "netmeter":
+        used.append("state_rules")
+        reply = ({"en": "Net metering: a two-way meter counts the units your panels send to the grid and the units you take. "
+                        "You pay only for the difference, and spare units carry forward. Your electricity company fits it "
+                        "after inspecting the system (the \"Inspection and net meter\" step of the subsidy checklist). ",
+                  "hi": "नेट मीटरिंग: दो-तरफ़ा मीटर गिनता है कि आपके पैनलों ने ग्रिड को कितनी यूनिट दीं और आपने कितनी लीं। आप "
+                        "सिर्फ़ अंतर का भुगतान करते हैं, और बची यूनिट आगे जुड़ती हैं। आपकी बिजली कंपनी सिस्टम की जाँच के बाद इसे "
+                        "लगाती है (सब्सिडी चेकलिस्ट में \"जाँच और नेट मीटर\" वाला कदम)। "}[L] + states.get(st).metering_text(L))
+    elif intent == "cleanhow":
+        reply = {"en": "Clean early in the morning or in the evening, when the panels are cool, with plain water and a soft "
+                       "cloth or a long-handled soft mop, from the ground or a safe ledge. Never stand on the panels, and don't "
+                       "use detergent or a pressure washer. If the roof is hard to reach, ask your installer.",
+                 "hi": "सुबह जल्दी या शाम को, जब पैनल ठंडे हों, सादे पानी और मुलायम कपड़े या लंबे हैंडल वाले मुलायम पोछे से साफ़ "
+                       "करें, ज़मीन या किसी सुरक्षित जगह से। पैनलों पर कभी न खड़े हों, और डिटर्जेंट या प्रेशर वॉशर न इस्तेमाल करें। "
+                       "छत तक पहुँचना मुश्किल हो तो अपने इंस्टॉलर से कहें।"}[L]
+    elif intent == "meaning" and ctx.get("system_id"):
+        r = tool_rooftop_day({}, ctx, L)
+        used.append("rooftop_day")
+        reply = (f"{r['result']}. {r['explanation']}" if "error" not in r else r["error"])
+    elif intent == "meaning":
+        reply = {"en": "Each day gets one result: working well; a smog day (the haze cut the sunlight, nothing to fix); dust "
+                       "on the panels (clean them, with the rupees lost a week); or a fault (call the installer). It comes "
+                       "from comparing what your panels made with what that day's sunlight allowed.",
+                 "hi": "हर दिन का एक नतीजा होता है: सब ठीक; स्मॉग का दिन (धुंध ने धूप कम की, कुछ ठीक नहीं करना); पैनलों पर धूल "
+                       "(साफ़ करें, हर हफ़्ते के नुकसान के साथ); या कोई ख़राबी (इंस्टॉलर को बुलाएँ)। यह आपके पैनलों की बनाई बिजली "
+                       "की उस दिन की धूप से मिलने वाली बिजली से तुलना से आता है।"}[L]
     elif intent == "today" and ctx.get("system_id"):
         r = tool_rooftop_day({}, ctx, L)
         used.append("rooftop_day")
         reply = (f"{r['result']}. {r['explanation']}" if "error" not in r else r["error"])
+    elif intent == "today":
+        used.append("rooftop_day")
+        reply = {"en": "Open your rooftop on the Watch tab and add a reading: a photo of the inverter or the numbers on "
+                       "it. I'll then tell you whether the day was fine, a smog day, dust on the panels or a fault.",
+                 "hi": "निगरानी टैब पर अपनी छत खोलें और रीडिंग जोड़ें: इन्वर्टर की फ़ोटो या उस पर दिखे नंबर। फिर मैं बताऊँगा कि "
+                       "दिन ठीक रहा, स्मॉग था, पैनलों पर धूल है या कोई ख़राबी।"}[L]
+    elif intent == "pool":
+        used.append("split_pool")
+        reply = {"en": "Yes: 2 to 6 families can share one sunny roof. The Pool tab sizes one system, splits the cost "
+                       "fairly (by use, by money put in, or the split that saves the group most) and credits each family's "
+                       "share on its own bill through virtual net metering, with a shared record and a written agreement.",
+                 "hi": "हाँ: 2 से 6 परिवार एक धूप वाली छत साझा कर सकते हैं। पूल टैब एक सिस्टम का आकार तय करता है, लागत का सही "
+                       "बँटवारा करता है (खपत से, लगाए पैसे से, या जिस बँटवारे से सबसे ज़्यादा बचत हो) और वर्चुअल नेट मीटरिंग से हर "
+                       "परिवार का हिस्सा उसके अपने बिल में जुड़ता है, साझा रिकॉर्ड और लिखित समझौते के साथ।"}[L]
     else:
-        reply = {"en": "I can tell you your subsidy, your next paperwork step, the documents you need, Delhi's free "
-                       "rooftop route, or today's result for your rooftop. Try one of the questions below.",
-                 "hi": "मैं आपकी सब्सिडी, कागज़ी कार्रवाई का अगला कदम, ज़रूरी कागज़, दिल्ली का मुफ़्त रूफ़टॉप रास्ता, या आपकी "
-                       "छत का आज का नतीजा बता सकता हूँ। नीचे दिए सवालों में से एक पूछें।"}[L]
+        reply = {"en": "I can tell you your subsidy, your next paperwork step, the documents you need, a plan for your "
+                       "units, Delhi's free rooftop route, sharing a roof, or today's result for your rooftop. Try one of "
+                       "the questions below.",
+                 "hi": "मैं आपकी सब्सिडी, कागज़ी कार्रवाई का अगला कदम, ज़रूरी कागज़, आपकी यूनिट के लिए प्लान, दिल्ली का मुफ़्त "
+                       "रूफ़टॉप रास्ता, छत साझा करना, या आपकी छत का आज का नतीजा बता सकता हूँ। नीचे दिए सवालों में से एक पूछें।"}[L]
     if caveat and intent in ("plan", "subsidy", "next", "documents") and caveat not in reply:
         reply += ("\n" if "\n" in reply else " ") + caveat
-    return {"reply": reply, "lang": L, "model": "rules", "tools": used, "actions": actions_for(used, L), "mode": "quick"}
+    return {"reply": reply, "lang": L, "model": "rules", "tools": used, "actions": actions_for(used, L), "mode": "rules",
+            "menu": intent is None or (intent == "free" and st != "delhi")}

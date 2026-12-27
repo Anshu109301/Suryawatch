@@ -12,6 +12,7 @@ import json
 import os
 import random
 import re
+import time
 
 DEFAULT_MODELS = ["us.amazon.nova-2-lite-v1:0", "us.amazon.nova-lite-v1:0", "us.amazon.nova-pro-v1:0"]
 
@@ -83,15 +84,22 @@ def _ask_image(image: bytes, fmt: str, prompt: str, parse, max_tokens: int = 700
     """Send one image + instruction to Bedrock (trying each model in turn) and parse the JSON reply."""
     try:
         import boto3
-        from botocore.exceptions import ClientError, NoCredentialsError
+        from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
     except ImportError as exc:
         raise ReaderUnavailable("AI reading runs on AWS. Type the numbers in for now.") from exc
 
     region = os.environ.get("BEDROCK_REGION") or os.environ.get("AWS_REGION") or "us-east-1"
-    client = boto3.client("bedrock-runtime", region_name=region)
+    try:        # short timeouts and no retries, so a slow or throttled model can't run past the API's 29 seconds
+        from botocore.config import Config
+        cfg = {"config": Config(connect_timeout=3, read_timeout=12, retries={"max_attempts": 1, "mode": "standard"})}
+    except ImportError:
+        cfg = {}
+    client = boto3.client("bedrock-runtime", region_name=region, **cfg)
     models = list(dict.fromkeys([m for m in [os.environ.get("MODEL_ID")] + DEFAULT_MODELS if m]))
-    last_error = None
+    last_error, start = None, time.monotonic()
     for model in models:
+        if time.monotonic() - start > 14:
+            break
         try:
             resp = client.converse(
                 modelId=model,
@@ -108,13 +116,15 @@ def _ask_image(image: bytes, fmt: str, prompt: str, parse, max_tokens: int = 700
         except NoCredentialsError as exc:
             raise ReaderUnavailable("AI reading runs on AWS. Type the numbers in for now.") from exc
         except ClientError as exc:
-            code = exc.response.get("Error", {}).get("Code", "")
-            last_error = exc
+            code = ((getattr(exc, "response", None) or {}).get("Error") or {}).get("Code", "")
+            last_error = code or exc
             print(f"Bedrock model {model} failed: {code} {exc}")
-            if code in ("AccessDeniedException", "ValidationException", "ResourceNotFoundException"):
-                continue        # try the next model
-            raise
-    raise ReaderUnavailable(f"No Bedrock model could read the photo ({last_error}).")
+            continue            # try the next model (access, throttling, a busy model)
+        except BotoCoreError as exc:          # timeouts and connection errors
+            last_error = type(exc).__name__
+            print(f"Bedrock model {model} failed: {last_error} {exc}")
+            continue
+    raise ReaderUnavailable(f"The AI couldn't read the photo just now ({last_error}). Type the numbers in for now.")
 
 
 def read_display(image: bytes, fmt: str) -> dict:

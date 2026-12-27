@@ -80,11 +80,11 @@ Built for **Environmental Hacks 2026** (WeMakeDevs × AWS), **Track 03: Waste an
 - Link the pool to its Watch rooftop to see each family's units every month.
 - A step-by-step setup checklist for virtual net metering in Delhi, and a **printable sharing agreement** (a draft for a lawyer to check).
 
-**Surya, the AI agent (every tab)**
+**Surya, the helper (every tab)**
 - A chat in English or Hindi, by typing or speaking (mic button in Chrome; answers can be read aloud).
-- Surya is an agent, not just a chatbot: on Amazon Nova (Bedrock Converse with tool use) it calls SuryaWatch's own tools to make a plan, work out the central and state subsidy, find the next paperwork step from the family's ticked checklist, list the documents, read the day's result for the rooftop open in Watch, or split a pool. Every number in an answer comes from the same code as the app, so Surya can't invent a subsidy.
-- It only sees the rooftop the user already has open (the app sends it; the model can't ask for another), never asks for Aadhaar or bank numbers, and keeps to rooftop solar.
-- If Bedrock can't be reached, Surya still answers the common questions (subsidy, next step, documents, Delhi's free route, today's result) from the same tools, clearly labelled as a quick answer.
+- Surya answers from SuryaWatch's own rules and tools, with no AI model: it recognises the question and uses the same code as the app to make a plan, work out the central and state subsidy, find the next paperwork step from the family's ticked checklist, list the documents, explain net metering and safe cleaning, read the day's result for the rooftop open in Watch, or explain sharing a roof. Every number comes from the app's own code, so Surya can't invent a subsidy, and it answers in well under a second.
+- It only sees the rooftop the user already has open, never asks for Aadhaar or bank numbers, and keeps to rooftop solar.
+- If a question is outside what it knows, Surya says what it can help with and shows the suggested questions again.
 
 **Everywhere**
 - **English | हिंदी** switch for the whole app, including results, forecasts, reports and WhatsApp text.
@@ -143,7 +143,7 @@ flowchart TB
 | Amazon API Gateway | One HTTP API for the app |
 | Amazon DynamoDB | Single table (pk/sk), on-demand capacity |
 | Amazon S3 | Private bucket for inverter photos (bill photos are never stored) |
-| Amazon Bedrock | Amazon Nova (`us.amazon.nova-2-lite-v1:0`, falling back to Nova Lite and Nova Pro) reads displays and bills and answers questions |
+| Amazon Bedrock | Amazon Nova (`us.amazon.nova-2-lite-v1:0`, falling back to Nova Lite and Nova Pro) reads inverter displays and bills (Surya does not use it) |
 | Amazon EventBridge Scheduler | Runs the evening check at 7:30 PM Asia/Kolkata |
 | Amazon SNS | Email alerts, filtered per system |
 | AWS Amplify Hosting | Serves the web app |
@@ -161,7 +161,7 @@ python scripts/local_server.py --mock-ai
 
 Open **http://localhost:8080**.
 
-- `--mock-ai` gives test values for photo and bill reading and a test answer from the helper, because the real AI runs on Amazon Bedrock.
+- `--mock-ai` gives test values for photo and bill reading, because the real photo reading runs on Amazon Bedrock.
 - `--offline` adds made-up weather, so no internet is needed.
 - To fill the app with clearly labelled sample data (a sample rooftop and three sample neighbours), run this in a second terminal:
 

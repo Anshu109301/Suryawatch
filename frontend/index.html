@@ -53,10 +53,17 @@
         <form id="plan-form" class="card" novalidate>
           <h2><span class="step">1</span> Find your roof</h2>
           <div class="search-row">
-            <input id="search" type="search" placeholder="Search an address or area" autocomplete="off" aria-label="Search address">
+            <input id="search" type="search" placeholder="Search an area or landmark, or paste a Google Maps link" autocomplete="off" aria-label="Search address">
             <button type="button" id="search-btn" class="btn ghost">Search</button>
             <button type="button" id="locate-btn" class="btn ghost" title="Use my location">My location</button>
           </div>
+          <div id="search-results" class="search-results" hidden data-dyn></div>
+          <div class="coord-row">
+            <label class="field">Latitude<input id="lat-in" type="text" inputmode="decimal" placeholder="28.7041" autocomplete="off"></label>
+            <label class="field">Longitude<input id="lon-in" type="text" inputmode="decimal" placeholder="77.1025" autocomplete="off"></label>
+            <button type="button" id="coord-btn" class="btn ghost">Go</button>
+          </div>
+          <p class="hint coord-hint">Know the exact spot? Type its latitude and longitude. In Google Maps, long-press your roof to see them.</p>
           <div id="map" class="map" aria-label="Satellite map" data-dyn></div>
           <div class="map-tools">
             <button type="button" id="draw-btn" class="btn small">Draw roof outline</button>
@@ -392,7 +399,7 @@
     <article id="pool-agreement" class="agreement" hidden></article>
   </main>
 
-  <!-- =============================================================== SURYA (AI agent) -->
+  <!-- =============================================================== SURYA (helper) -->
   <button type="button" id="surya-fab" class="surya-fab no-print" aria-controls="surya-panel" aria-expanded="false">
     <span class="surya-face fab-face" aria-hidden="true"></span>
     <span class="fab-label">Ask Surya</span>
@@ -400,7 +407,7 @@
   <section id="surya-panel" class="surya-panel no-print" role="dialog" aria-labelledby="surya-title" hidden>
     <div class="surya-head">
       <span class="surya-face head-face" aria-hidden="true"></span>
-      <div><b id="surya-title">Surya</b><span>Your solar helper · AI</span></div>
+      <div><b id="surya-title">Surya</b><span>Your solar helper</span></div>
       <button type="button" id="surya-new" class="link-btn">New chat</button>
       <button type="button" id="surya-close" class="surya-x" aria-label="Close">×</button>
     </div>

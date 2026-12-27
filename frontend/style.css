@@ -124,6 +124,15 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--green
 .search-row { display: flex; gap: 8px; margin-bottom: 10px; }
 .search-row input { flex: 1; }
 @media (max-width: 520px) { .search-row { flex-wrap: wrap; } .search-row input { flex-basis: 100%; } }
+.search-results { display: grid; gap: 4px; margin: -2px 0 10px; }
+.search-results .sr-head { font-size: 13px; color: var(--muted); }
+.search-results button { text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px;
+  font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; }
+.search-results button:hover, .search-results button:focus-visible { border-color: var(--green); outline: none; }
+.coord-row { display: flex; gap: 8px; align-items: flex-end; }
+.coord-row .field { flex: 1; font-size: 14px; }
+.coord-hint { margin: 6px 0 10px; }
+.rules .company b { color: var(--green-deep); }
 .map { height: 340px; border-radius: 8px; border: 1px solid var(--line); background: #dfe6dc; }
 .map-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .map-tools .hint { margin: 0; }

@@ -25,6 +25,7 @@ import math
 import re
 from datetime import datetime
 
+import discoms
 import planner
 import solar
 import states
@@ -330,6 +331,7 @@ def plan(req: dict) -> dict:
         "state_name": st.name[L],
         "vnm": st.vnm,
         "rules": states.view(st.key, L),
+        "discom": discoms.locate(st.key, req.get("district"), req.get("place"), L),
         "assumptions": [x for x in (
             tr(L, "pool.as.vnm") if st.vnm else tr(L, "pool.as.vnm_other", state=place),
             tr(L, "pool.as.subsidy", state=place) if subsidy <= 0 else tr(L, "pool.as.subsidy_given", rs=f"{subsidy:,.0f}"),
