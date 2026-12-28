@@ -852,6 +852,7 @@
       // shares of what the sunlight allowed: performance + generation shortfall = 100%,
       // and the shortfall splits into the haze and the rest (this roof's panels)
       // whole percentages chosen so they add up exactly after rounding
+      const early = v.performance == null;             // too early to judge: no percentages yet
       const perfPct = Math.round(Math.min(1, v.performance || 0) * 100), shortPct = 100 - perfPct;
       const panelShare = v.panel_share != null ? v.panel_share : Math.max(0, 1 - (v.performance || 0) - (v.haze_loss || 0));
       const panelPct = Math.min(shortPct, Math.round(panelShare * 100)), hazePct = shortPct - panelPct;
@@ -861,9 +862,9 @@
       stats = `<div class="stats">
         <div class="stat"><div class="label">${t(v.final ? "Made" : "Made so far")}</div><div class="value num">${v.actual_kwh} kWh</div></div>
         <div class="stat"><div class="label">${t("Sunlight allowed")}</div><div class="value num">${v.expected_kwh} kWh</div></div>
-        <div class="stat"><div class="label">${t("Performance")}</div><div class="value num">${perfPct}%</div>${sub(v.performance > 1.005 ? t("made a little more than the estimate") : "")}</div>
-        <div class="stat"><div class="label">${t("Generation shortfall")}</div><div class="value num">${shortPct}%</div>${sub(split)}</div>
-        <div class="stat"><div class="label">${t("Lost per week")}</div><div class="value num">${v.code === "area" ? "–" : inr(v.rupees_lost_per_week || 0)}</div>${sub(v.code === "area" ? "" : t("from your panels' share"))}</div>
+        <div class="stat"><div class="label">${t("Performance")}</div><div class="value num">${early ? "–" : perfPct + "%"}</div>${sub(v.performance > 1.005 ? t("made a little more than the estimate") : "")}</div>
+        <div class="stat"><div class="label">${t("Generation shortfall")}</div><div class="value num">${early ? "–" : shortPct + "%"}</div>${sub(early ? "" : split)}</div>
+        <div class="stat"><div class="label">${t("Lost per week")}</div><div class="value num">${v.code === "area" || early ? "–" : inr(v.rupees_lost_per_week || 0)}</div>${sub(v.code === "area" || early ? "" : t("from your panels' share"))}</div>
         <div class="stat"><div class="label">${t(d.is_today ? "Air today" : "Air that day")}</div><div class="value num">${v.pm25 != null ? `PM2.5 ${Math.round(v.pm25)}` : "–"}</div>${sub(v.aod != null ? t("aerosol depth {aod}", { aod: v.aod }) : "")}</div>
       </div>`;
     }

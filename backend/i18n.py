@@ -11,7 +11,7 @@ TEXT = {
         "no_data.title": "No reading yet",
         "no_data.msg": "Upload a photo of the inverter display to check today.",
         "too_early.title": "Too early to judge",
-        "too_early.msg": "Check again after 10 AM.",
+        "too_early.msg": "Check again after 11 AM.",
         "fault_state.title": "Inverter reports a fault",
         "fault_state.msg": "The inverter display showed \"{state}\" at {time}. Note the code, switch the inverter off and on "
                            "once if your installer allows it, and call your installer.",
@@ -95,7 +95,7 @@ TEXT = {
         "no_data.title": "अभी कोई रीडिंग नहीं",
         "no_data.msg": "आज की जाँच के लिए इन्वर्टर डिस्प्ले की फ़ोटो अपलोड करें।",
         "too_early.title": "अभी कहना जल्दी है",
-        "too_early.msg": "सुबह 10 बजे के बाद फिर देखें।",
+        "too_early.msg": "सुबह 11 बजे के बाद फिर देखें।",
         "fault_state.title": "इन्वर्टर में खराबी दिख रही है",
         "fault_state.msg": "इन्वर्टर डिस्प्ले पर {time} बजे \"{state}\" दिखा। यह कोड नोट कर लें, अगर इंस्टॉलर अनुमति दे तो "
                            "इन्वर्टर को एक बार बंद करके फिर चालू करें, और अपने इंस्टॉलर को फ़ोन करें।",
