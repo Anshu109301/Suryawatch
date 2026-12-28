@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import os
 import re
 import traceback
@@ -70,13 +71,21 @@ def respond(status: int, body) -> dict:
             "body": "" if body is None else json.dumps(body, default=str)}
 
 
+def _finite(text: str) -> float:
+    """JSON numbers only: Python would also accept NaN, Infinity and 1e999, which break the maths and DynamoDB."""
+    x = float(text)
+    if not math.isfinite(x):
+        raise ValueError(f"{text} is not a usable number")
+    return x
+
+
 def body_of(event) -> dict:
     raw = event.get("body") or ""
     if event.get("isBase64Encoded"):
         raw = base64.b64decode(raw).decode("utf-8")
     try:
-        data = json.loads(raw) if raw else {}
-    except json.JSONDecodeError as exc:
+        data = json.loads(raw, parse_float=_finite, parse_constant=_finite) if raw else {}
+    except ValueError as exc:
         raise BadRequest("Request body must be JSON.") from exc
     if not isinstance(data, (dict, list)):
         raise BadRequest("Request body must be a JSON object.")
@@ -91,6 +100,8 @@ def num(params: dict, key: str, default=None, lo=None, hi=None) -> float:
         x = float(val)
     except (TypeError, ValueError) as exc:
         raise BadRequest(f"'{key}' must be a number.") from exc
+    if not math.isfinite(x):
+        raise BadRequest(f"'{key}' must be a number.")
     if (lo is not None and x < lo) or (hi is not None and x > hi):
         raise BadRequest(f"'{key}' must be between {lo} and {hi}.")
     return x
@@ -104,6 +115,9 @@ def health(_e, _p, _m):
 
 def make_plan(event, _p, _m):
     req = body_of(event)
+    for key in ("roof_area_m2", "monthly_units", "monthly_bill", "usable_fraction", "cost_per_kw", "export_rate"):
+        if req.get(key) not in (None, ""):
+            num(req, key)
     num(req, "lat", lo=-90, hi=90)
     num(req, "lon", lo=-180, hi=180)
     result = planner.plan(req)
@@ -111,6 +125,7 @@ def make_plan(event, _p, _m):
     try:
         store.put(f"PLAN#{plan_id}", "META", {"created": store.now_iso(), "result": result})
     except Exception as exc:  # saving is nice-to-have; never fail the user's plan over it
+        plan_id = None                       # never hand out an id that points to nothing
         print(f"could not save plan: {exc}")
     return {"plan_id": plan_id, **result}
 
@@ -143,19 +158,7 @@ def day(_e, params, m):
 
 def read_photo(event, _p, m):
     watch.get_system(m["sid"])
-    req = body_of(event)
-    raw = str(req.get("image_base64") or "")
-    if raw.startswith("data:"):
-        raw = raw.split(",", 1)[-1]
-    try:
-        image = base64.b64decode(raw, validate=False)
-    except Exception as exc:
-        raise BadRequest("The photo could not be decoded.") from exc
-    if len(image) < 1000:
-        raise BadRequest("Please attach a photo of the inverter display.")
-    if len(image) > MAX_PHOTO_BYTES:
-        raise BadRequest("That photo is too large. Please use one under 4 MB.")
-    fmt = "png" if image[:8] == b"\x89PNG\r\n\x1a\n" else "webp" if image[8:12] == b"WEBP" else "jpeg"
+    image, fmt = decode_photo(body_of(event), "Please attach a photo of the inverter display.")
     key = store.save_photo(m["sid"], image, "jpg" if fmt == "jpeg" else fmt)
     try:
         values = reader.read_display(image, fmt)
@@ -164,19 +167,34 @@ def read_photo(event, _p, m):
     return {"photo_key": key, "ai_available": True, **values}
 
 
-def decode_photo(req: dict) -> tuple[bytes, str]:
+def image_format(image: bytes) -> str | None:
+    """The image type from the file's first bytes, or None if it isn't a JPEG, PNG or WebP."""
+    if image[:3] == b"\xff\xd8\xff":
+        return "jpeg"
+    if image[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if image[:4] == b"RIFF" and image[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+def decode_photo(req: dict, missing: str = "Please attach a photo.") -> tuple[bytes, str]:
     raw = str(req.get("image_base64") or "")
     if raw.startswith("data:"):
         raw = raw.split(",", 1)[-1]
+    if len(raw) > MAX_PHOTO_BYTES * 4 / 3 + 1000:        # base64 is 4/3 the size: refuse before decoding it
+        raise BadRequest("That photo is too large. Please use one under 4 MB.")
     try:
         image = base64.b64decode(raw, validate=False)
     except Exception as exc:
         raise BadRequest("The photo could not be decoded.") from exc
     if len(image) < 1000:
-        raise BadRequest("Please attach a photo.")
+        raise BadRequest(missing)
     if len(image) > MAX_PHOTO_BYTES:
         raise BadRequest("That photo is too large. Please use one under 4 MB.")
-    fmt = "png" if image[:8] == b"\x89PNG\r\n\x1a\n" else "webp" if image[8:12] == b"WEBP" else "jpeg"
+    fmt = image_format(image)
+    if fmt is None:
+        raise BadRequest("Please attach a JPG, PNG or WebP photo.")
     return image, fmt
 
 
@@ -337,5 +355,4 @@ def handler(event, _context):
         upstream = "urlopen" in repr(exc) or "timed out" in str(exc) or "HTTP Error" in str(exc)
         return respond(502 if upstream else 500,
                        {"error": "A data source did not answer. Please try again in a minute." if upstream
-                        else "Something went wrong on our side. Please try again.",
-                        "detail": str(exc)[:200]})
+                        else "Something went wrong on our side. Please try again."})
