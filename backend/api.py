@@ -39,6 +39,7 @@ import alerts
 import assistant
 import daily_check
 import dust
+import finance
 import impact
 import paperwork
 import planner
@@ -107,6 +108,7 @@ def make_plan(event, _p, _m):
     num(req, "lat", lo=-90, hi=90)
     num(req, "lon", lo=-180, hi=180)
     result = planner.plan(req)
+    result["money"] = finance.details(result)
     plan_id = store.new_id()
     try:
         store.put(f"PLAN#{plan_id}", "META", {"created": store.now_iso(), "result": result})

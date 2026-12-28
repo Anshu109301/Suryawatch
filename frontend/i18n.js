@@ -108,6 +108,17 @@ window.SW_HI = {
   "You pay after subsidy": "सब्सिडी के बाद आपका खर्च",
   "Benefit per month": "हर महीने का फ़ायदा",
   "Pays back in": "पैसा वसूल होगा",
+  "Full costs over 25 years, and paying with a loan": "25 साल का पूरा ख़र्च, और लोन से भुगतान",
+  "Expected": "अनुमान",
+  "If it saves {n}% less": "अगर बचत {n}% कम हो",
+  "Pays back in, with upkeep": "रखरखाव जोड़कर पैसा वसूल",
+  "Net gain over 25 years": "25 साल में कुल फ़ायदा",
+  "Worth in today's money": "आज के पैसे में कीमत",
+  "Return a year": "सालाना रिटर्न",
+  "With a loan of {loan} for {n} years at {rate}%, the EMI is {emi} a month, and {interest} interest in all.":
+    "{rate}% पर {n} साल के {loan} के लोन की EMI {emi} महीना होगी, और कुल ब्याज {interest}।",
+  "Assumes {upkeep} a year for upkeep, a new inverter for {inverter} in year {year}, {rate}% a year as the value of money, and electricity prices that stay the same. Ask your vendor and bank for real figures.":
+    "माना गया है: रखरखाव {upkeep} सालाना, {year}वें साल में {inverter} का नया इन्वर्टर, पैसे की कीमत {rate}% सालाना, और बिजली के दाम जस के तस। असली आँकड़े अपने वेंडर और बैंक से लें।",
   "25-year benefit": "25 साल का फ़ायदा",
   "CO₂ avoided": "CO₂ की बचत",
   "{n} t/yr": "{n} टन/साल",

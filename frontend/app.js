@@ -463,6 +463,7 @@
         ${r.yearly_gbi_first5 ? `<li>${t("Delhi generation incentive: {rs} a year for the first 5 years", { rs: inr(r.yearly_gbi_first5) })}</li>` : ""}
         <li>${esc(t("Sunlight data: {src} ({n} units per kW per year)", { src: t(r.sunlight_source), n: n0(r.yield_kwh_per_kwp) }))}</li>
       </ul></details>
+      ${moneyHtml(r.money)}
       <details><summary>${t("Assumptions")}</summary><ul>${r.assumptions.map((a) => `<li>${esc(a)}</li>`).join("")}</ul></details>
       <div class="g-cta">
         <div><b>${esc(t("Get your subsidy: {rs} for this plan", { rs: inr(subsidy) }))}</b>
@@ -576,6 +577,24 @@
       btn.disabled = false; btn.textContent = t("Plan my solar");
     }
   });
+  // upkeep, a new inverter, a loan and a cautious case (backend/finance.py)
+  function moneyHtml(m) {
+    if (!m) return "";
+    const a = m.assumptions, yrs = (y) => (y == null ? t("Over 25 years") : t("{n} years", { n: y }));
+    const row = (label, get) => `<tr><td>${t(label)}</td><td class="num">${get(m.expected)}</td><td class="num">${get(m.cautious)}</td></tr>`;
+    return `<details id="plan-money"><summary>${t("Full costs over 25 years, and paying with a loan")}</summary>
+      <div class="table-wrap"><table class="rtable"><thead><tr><th></th><th>${t("Expected")}</th><th>${esc(t("If it saves {n}% less", { n: a.cautious_pct }))}</th></tr></thead><tbody>
+        ${row("Pays back in, with upkeep", (c) => yrs(c.payback_years))}
+        ${row("Net gain over 25 years", (c) => inr(c.net_gain_25y))}
+        ${row("Worth in today's money", (c) => inr(c.value_today))}
+        ${row("Return a year", (c) => (c.yearly_return_pct == null ? "–" : `${c.yearly_return_pct}%`))}
+      </tbody></table></div>
+      ${m.loan ? `<p>${esc(t("With a loan of {loan} for {n} years at {rate}%, the EMI is {emi} a month, and {interest} interest in all.",
+        { loan: inr(m.loan.amount), n: a.loan_years, rate: a.loan_rate_pct, emi: inr(m.loan.emi), interest: inr(m.loan.interest) }))}</p>` : ""}
+      <p class="hint">${esc(t("Assumes {upkeep} a year for upkeep, a new inverter for {inverter} in year {year}, {rate}% a year as the value of money, and electricity prices that stay the same. Ask your vendor and bank for real figures.",
+        { upkeep: inr(a.upkeep_year), inverter: inr(a.inverter), year: a.inverter_year, rate: a.discount_pct }))}</p></details>`;
+  }
+
   let lastPlanBody = null;
   async function runPlan(body) {
     const r = await api("/plan", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, lang: LANG }) });
