@@ -34,6 +34,7 @@ TEXT = {
         "area.msg": "Most SuryaWatch rooftops within {km} km were low today too ({n} roofs, middle value {median}%), so the sky "
                     "cut the output, not dirt or a fault on your panels. Nothing to fix.",
         "cloudy": " It was a cloudy day, so this estimate is less certain.",
+        "cut.note": " The hours without grid power are left out: about {kwh} kWh could not be made then.",
         "partial": " (Based on the {time} reading; the day is not over.)",
         # ---- next-days outlook
         "kwh": "about {kwh} kWh",
@@ -117,6 +118,7 @@ TEXT = {
         "area.msg": "{km} किमी के अंदर ज़्यादातर SuryaWatch छतों पर भी आज उत्पादन कम रहा ({n} छतें, बीच का मान {median}%), "
                     "इसलिए कमी आसमान की वजह से है, आपके पैनलों की धूल या खराबी से नहीं। कुछ ठीक करने की ज़रूरत नहीं।",
         "cloudy": " आज बादल थे, इसलिए यह अनुमान थोड़ा कम पक्का है।",
+        "cut.note": " बिजली कटौती के घंटे गिने नहीं गए: उनमें लगभग {kwh} kWh नहीं बन पाई।",
         "partial": " ({time} की रीडिंग के आधार पर; दिन अभी बाकी है।)",
         "kwh": "लगभग {kwh} kWh",
         "out.rain.title": "बारिश की संभावना: मुफ़्त धुलाई",

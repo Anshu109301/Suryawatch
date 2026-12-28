@@ -278,6 +278,16 @@
             <button type="button" id="d-cleaned" class="btn ghost">We cleaned the panels today</button>
             <span id="d-events" class="hint"></span>
           </div>
+          <div id="d-cut" style="margin-top:12px">
+            <p class="hint">Power cut on this day? The inverter stops without the grid, so SuryaWatch leaves those hours out.</p>
+            <div class="search-row">
+              <input id="cut-time" type="time" value="13:00" aria-label="When the power cut started">
+              <select id="cut-hours" aria-label="How long it lasted"><option value="0.5">½ hour</option><option value="1" selected>1 hour</option><option value="2">2 hours</option><option value="3">3 hours</option><option value="4">4 hours</option><option value="6">6 hours</option></select>
+              <button type="button" id="cut-add" class="btn small ghost">Add power cut</button>
+            </div>
+            <div id="cut-list"></div>
+            <p id="cut-error" class="error" role="alert" hidden></p>
+          </div>
         </section>
       </div>
     </section>

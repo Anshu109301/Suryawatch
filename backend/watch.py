@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 import calendar
 
 import neighbours
+import outages
 import planner
 from i18n import tr
 import solar
@@ -178,6 +179,7 @@ def system_summary(sid: str) -> dict:
     meta = get_system(sid)
     verdicts = [{k: v for k, v in x.items() if k not in ("pk", "sk")} for x in store.query(f"SYSTEM#{sid}", "VERDICT#")]
     events = [{k: v for k, v in x.items() if k not in ("pk", "sk")} for x in store.query(f"SYSTEM#{sid}", "EVENT#")]
+    _cuts, events = outages.split(events)
     alert_cfg = store.get(f"SYSTEM#{sid}", "ALERTS") or {}
     readings = [{k: v for k, v in x.items() if k not in ("pk", "sk")} for x in store.query(f"SYSTEM#{sid}", "READING#")]
     try:
@@ -227,11 +229,20 @@ def delete_reading(sid: str, time: str) -> None:
 def add_event(sid: str, req: dict) -> dict:
     get_system(sid)
     kind = req.get("type")
-    if kind not in ("cleaned", "note"):
-        raise ValueError("Event type must be 'cleaned' or 'note'.")
+    if kind not in ("cleaned", "note", "power_cut"):
+        raise ValueError("Event type must be 'cleaned', 'note' or 'power_cut'.")
     t = str(req.get("time") or datetime.now(solar.IST).strftime("%Y-%m-%dT%H:%M"))
     if not TIME_RE.match(t):
         raise ValueError("Event time must look like 2026-10-10T07:30.")
+    if kind == "power_cut":
+        hours = _f(req.get("hours"), "hours", 0, outages.MAX_HOURS, True)
+        key = f"EVENT#{t}#cut"
+        if hours == 0:                       # 0 hours takes a cut back
+            store.delete(f"SYSTEM#{sid}", key)
+            return {"type": kind, "time": t, "hours": 0, "removed": True}
+        ev = {"type": kind, "time": t, "hours": hours, "created": store.now_iso()}
+        store.put(f"SYSTEM#{sid}", key, ev)
+        return ev
     ev = {"type": kind, "time": t, "note": str(req.get("note") or "")[:200], "created": store.now_iso()}
     store.put(f"SYSTEM#{sid}", f"EVENT#{t}", ev)
     return ev
@@ -269,10 +280,13 @@ def day_view(sid: str, date: str | None = None, lang: str = "en") -> dict:
     pk = f"SYSTEM#{sid}"
     readings = [{k: v for k, v in x.items() if k not in ("pk", "sk")} for x in store.query(pk, f"READING#{date}")]
     events = [{k: v for k, v in x.items() if k not in ("pk", "sk")} for x in store.query(pk, "EVENT#")]
+    cuts, events = outages.split(events)
+    cuts = [c for c in cuts if c["time"][:10] == date]
     start = (datetime.fromisoformat(date) - timedelta(days=7)).date().isoformat()
 
     rows = weather.sunlight_hourly(system["lat"], system["lon"], system["tilt"], system["facing"], start, date)
-    hourly = solar.expected_hourly(system, rows)
+    full_sun = solar.expected_hourly(system, rows)
+    hourly = outages.take_out(full_sun, cuts)
     try:
         air = weather.air_quality_hourly(system["lat"], system["lon"], date, date)
     except Exception as exc:
@@ -286,7 +300,7 @@ def day_view(sid: str, date: str | None = None, lang: str = "en") -> dict:
             print(f"rain forecast unavailable: {exc}")
 
     previous = [v for v in store.query(pk, "VERDICT#") if v.get("date", "") < date and v.get("final")]
-    v = verdict.diagnose_day(system, date, readings, hourly, air, previous=previous,
+    v = verdict.diagnose_day(system, date, outages.forgive_grid_state(readings, cuts), hourly, air, previous=previous,
                              days_since_clean_or_rain=_dry_days(date, hourly, events), rain_ahead=rain_ahead, lang=lang)
     try:
         nearby = neighbours.check(sid, system, date, v)
@@ -299,6 +313,9 @@ def day_view(sid: str, date: str | None = None, lang: str = "en") -> dict:
         if not v.get("final") and v.get("reading_time"):
             msg += tr(lang, "partial", time=solar.parse_local(v["reading_time"]).strftime("%I:%M %p").lstrip("0"))
         v = {**v, "code": "area", "title": tr(lang, "area.title"), "message": msg}
+    if cuts and v.get("actual_kwh") is not None:
+        missed = solar.expected_energy_until(full_sun, date) - solar.expected_energy_until(hourly, date)
+        v = {**v, "power_cut_kwh": round(missed, 1), "message": v["message"] + tr(lang, "cut.note", kwh=f"{missed:.1f}")}
     if v.get("code") not in ("no_data", "too_early"):
         keep = ("date", "code", "final", "actual_kwh", "expected_kwh", "performance",
                 "performance_after_haze", "haze_loss", "panel_loss", "shortfall", "panel_share", "lost_kwh", "rupees_lost_per_week",
@@ -322,8 +339,9 @@ def day_view(sid: str, date: str | None = None, lang: str = "en") -> dict:
         "neighbours": nearby,
         "curve": curve,
         "readings": readings,
-        "instant": verdict.instant_check(hourly, readings),
+        "instant": verdict.instant_check(full_sun, readings),
         "events": [e for e in events if e["time"][:10] <= date][-10:],
+        "power_cuts": cuts,
     }
 
 
