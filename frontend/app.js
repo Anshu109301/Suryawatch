@@ -591,7 +591,7 @@
       </tbody></table></div>
       ${m.loan ? `<p>${esc(t("With a loan of {loan} for {n} years at {rate}%, the EMI is {emi} a month, and {interest} interest in all.",
         { loan: inr(m.loan.amount), n: a.loan_years, rate: a.loan_rate_pct, emi: inr(m.loan.emi), interest: inr(m.loan.interest) }))}</p>` : ""}
-      <p class="hint">${esc(t("Assumes {upkeep} a year for upkeep, a new inverter for {inverter} in year {year}, {rate}% a year as the value of money, and electricity prices that stay the same. Ask your vendor and bank for real figures.",
+      <p class="hint">${esc(t("Assumes {upkeep} a year for upkeep, a new inverter for {inverter} in year {year}, {rate}% a year as the value of money, and electricity prices that stay the same. Loan rates were checked in December 2026 and change. Ask your vendor and bank for real figures.",
         { upkeep: inr(a.upkeep_year), inverter: inr(a.inverter), year: a.inverter_year, rate: a.discount_pct }))}</p></details>`;
   }
 

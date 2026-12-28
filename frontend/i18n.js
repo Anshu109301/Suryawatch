@@ -117,8 +117,8 @@ window.SW_HI = {
   "Return a year": "सालाना रिटर्न",
   "With a loan of {loan} for {n} years at {rate}%, the EMI is {emi} a month, and {interest} interest in all.":
     "{rate}% पर {n} साल के {loan} के लोन की EMI {emi} महीना होगी, और कुल ब्याज {interest}।",
-  "Assumes {upkeep} a year for upkeep, a new inverter for {inverter} in year {year}, {rate}% a year as the value of money, and electricity prices that stay the same. Ask your vendor and bank for real figures.":
-    "माना गया है: रखरखाव {upkeep} सालाना, {year}वें साल में {inverter} का नया इन्वर्टर, पैसे की कीमत {rate}% सालाना, और बिजली के दाम जस के तस। असली आँकड़े अपने वेंडर और बैंक से लें।",
+  "Assumes {upkeep} a year for upkeep, a new inverter for {inverter} in year {year}, {rate}% a year as the value of money, and electricity prices that stay the same. Loan rates were checked in December 2026 and change. Ask your vendor and bank for real figures.":
+    "माना गया है: रखरखाव {upkeep} सालाना, {year}वें साल में {inverter} का नया इन्वर्टर, पैसे की कीमत {rate}% सालाना, और बिजली के दाम जस के तस। लोन की दरें दिसंबर 2026 में जाँची गईं और बदलती रहती हैं। असली आँकड़े अपने वेंडर और बैंक से लें।",
   "25-year benefit": "25 साल का फ़ायदा",
   "CO₂ avoided": "CO₂ की बचत",
   "{n} t/yr": "{n} टन/साल",

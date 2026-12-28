@@ -9,11 +9,16 @@ from __future__ import annotations
 import planner
 
 FINANCE_ON = True
-UPKEEP_PER_KW = 500.0        # Rs a year for cleaning and small repairs
-INVERTER_PER_KW = 8000.0     # Rs to replace the inverter once
-INVERTER_YEAR = 12
+# Checked 28 December 2026.
+UPKEEP_PER_KW = 1000.0       # Rs a year. CEEW: 1-2% of the system's cost; yearly contracts start near this
+INVERTER_PER_KW = 10000.0    # Rs to replace the inverter once: 3 kW ones sell for about Rs 18,000 to 38,000
+INVERTER_YEAR = 12           # string inverters last 10 to 15 years
 DISCOUNT = 0.08              # what the money could earn elsewhere, a year
-LOAN_RATE, LOAN_YEARS, LOAN_SHARE = 0.07, 10, 0.9
+# PM Surya Ghar loans up to 3 kW and Rs 2 lakh are at the RBI repo rate + 0.5% (repo 6% since 4 December 2026).
+# Bigger ones are at SBI's EBLR (8.65% from 15 December 2026). Both move when the repo rate does.
+LOAN_RATE_SMALL, LOAN_RATE_BIG = 0.065, 0.0865
+SMALL_LOAN_KW, SMALL_LOAN_MAX = 3.0, 200000
+LOAN_YEARS, LOAN_SHARE = 10, 0.9
 CAUTIOUS = 0.9               # the cautious case saves 10% less every year
 
 
@@ -57,7 +62,11 @@ def payback(flows: list[float]) -> float | None:
     return None if result is None else round(result, 1)
 
 
-def emi(amount: float, rate: float = LOAN_RATE, years: int = LOAN_YEARS) -> float:
+def loan_rate(kw: float, amount: float) -> float:
+    return LOAN_RATE_SMALL if kw <= SMALL_LOAN_KW and amount <= SMALL_LOAN_MAX else LOAN_RATE_BIG
+
+
+def emi(amount: float, rate: float, years: int = LOAN_YEARS) -> float:
     m = rate / 12
     return amount * m / (1 - (1 + m) ** (-years * 12))
 
@@ -73,11 +82,13 @@ def details(plan: dict) -> dict | None:
                 "value_today": round(npv(flows, DISCOUNT)), "yearly_return_pct": round(r * 100, 1) if r is not None else None}
 
     loan = plan["net_cost"] * LOAN_SHARE
+    rate = loan_rate(plan["system_kw"], loan)
+    monthly = emi(loan, rate)
     return {
         "expected": case(1.0), "cautious": case(CAUTIOUS),
-        "loan": {"amount": round(loan), "emi": round(emi(loan)), "months": LOAN_YEARS * 12,
-                 "interest": round(emi(loan) * LOAN_YEARS * 12 - loan)} if loan > 0 else None,
+        "loan": {"amount": round(loan), "emi": round(monthly), "months": LOAN_YEARS * 12,
+                 "interest": round(monthly * LOAN_YEARS * 12 - loan)} if loan > 0 else None,
         "assumptions": {"upkeep_year": round(UPKEEP_PER_KW * plan["system_kw"]), "inverter": round(INVERTER_PER_KW * plan["system_kw"]),
-                        "inverter_year": INVERTER_YEAR, "discount_pct": DISCOUNT * 100, "loan_rate_pct": round(LOAN_RATE * 100, 1),
+                        "inverter_year": INVERTER_YEAR, "discount_pct": DISCOUNT * 100, "loan_rate_pct": round(rate * 100, 2),
                         "loan_years": LOAN_YEARS, "loan_share_pct": round(LOAN_SHARE * 100), "cautious_pct": round((1 - CAUTIOUS) * 100)},
     }
