@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Deploy SuryaWatch: backend (SAM) + web app (Amplify Hosting).
-# Run from the repo root inside AWS CloudShell (region us-east-1):   bash scripts/deploy.sh
+# Run from the repo root inside AWS CloudShell (it deploys to ap-southeast-2):   bash scripts/deploy.sh
 set -euo pipefail
 
 STACK=suryawatch
