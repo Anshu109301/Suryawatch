@@ -452,19 +452,18 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--green
 .rules { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 18px 0; background: var(--surface, #fff); }
 .rules h3 { margin: 0 0 8px; font-size: 18px; }
 .rules dl { margin: 0; display: grid; gap: 8px; }
-.rules dl > div { display: grid; grid-template-columns: 150px 1fr; gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--grid); }
+.rules dl > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--grid); }
 .rules dl > div:last-child { border-bottom: 0; }
 .rules dt { font-weight: 700; font-size: 14.5px; }
 .rules dd { margin: 0; font-size: 15px; line-height: 1.45; }
 .rules details { margin: 10px 0 0; }
 .rules .laws { padding-left: 18px; margin: 8px 0 0; }
 .rules .laws li { margin-bottom: 8px; font-size: 14.5px; line-height: 1.45; }
-.rules .src { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.rules .src { color: var(--muted); font-size: 13px; }
 .rules .src a { color: inherit; }
 .rules-wrap > .rules { margin-top: 10px; }
 @media (max-width: 560px) {
   .rules dl > div { grid-template-columns: 1fr; gap: 2px; }
-  .rules .src { white-space: normal; }
 }
 @media print { .rules details { display: block; } .rules details > :not(summary) { display: block; } }
 
