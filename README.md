@@ -17,7 +17,7 @@ Built for **Environmental Hacks 2026** (WeMakeDevs × AWS), **Track 03: Waste an
 
 ## The problem
 
-- **Solar is booming, but no one monitors it.** Under PM Surya Ghar scheme,over 50 lakh home rooftop solar systems have been subsidised across India, with a target of 75 lakh by December 2026. Once installed, almost no owner checks whether the panels make what they should.
+- **Solar is booming, but no one monitors it.** About 75 lakh homes had rooftop solar under PM Surya Ghar by 22 December 2026, on the way to a target of one crore. Once installed, almost no owner checks whether the panels make what they should.
 
 - **Low output has three causes that look identical on the inverter:** smog or haze (nothing to fix), dust (clean the panels) or a fault (call the installer).
   - Owners guess. They wash panels on smoggy days, wasting water, or miss a real fault for weeks.
@@ -186,7 +186,7 @@ bash scripts/deploy.sh
 `deploy.sh` does four things:
 
 1. Runs the tests.
-2. Deploys the stack with `sam deploy` (stack `suryawatch`, region `us-east-1`).
+2. Deploys the stack with `sam deploy` (stack `suryawatch`, region `ap-southeast-2`; only Bedrock is called in `us-east-1`).
 3. Writes the API address into the web app and publishes it to Amplify Hosting.
 4. Prints the **ApiUrl** and the **WebUrl**.
 
@@ -195,7 +195,7 @@ Email alert subscribers get one AWS confirmation email first. A step-by-step gui
 To remove everything later:
 
 ```bash
-sam delete --stack-name suryawatch --region us-east-1
+sam delete --stack-name suryawatch --region ap-southeast-2
 ```
 
 ## Android app
@@ -235,7 +235,9 @@ All routes are served by one Lambda behind API Gateway and return JSON.
 | GET | `/systems/{id}/report?from=&to=` | Installer report |
 | POST | `/systems/{id}/alerts` | Subscribe an email |
 | POST | `/systems/{id}/alerts/test` | Run today's check now |
-| POST | `/ask` | Ask SuryaWatch (English or Hindi) |
+| POST | `/surya` | Surya's chat: answers from the app's own rules, no AI model |
+| POST | `/ask` | Questions answered by Amazon Bedrock (kept in the API; the app uses `/surya`) |
+| GET | `/paperwork?state=&kw=&units=&income=&lang=` | The subsidy checklist for a state |
 | GET | `/impact` | Public totals |
 | POST | `/pools/plan` | Solar Pooling: size and split one system among 2 to 6 families |
 | POST | `/pools` | Save a pool |
@@ -263,6 +265,9 @@ backend/        Lambda code (standard library Python)
   states.py       state rules: tariffs, free units, subsidies, incentives, laws (Delhi, UP, Haryana, Punjab)
   reader.py       Bedrock: inverter displays and bills
   assistant.py    Bedrock: Ask SuryaWatch
+  surya.py        Surya, the rule-based helper
+  paperwork.py    subsidy checklist: steps, documents, pitfalls
+  discoms.py      which electricity company serves a home
   alerts.py       SNS email alerts
   daily_check.py  the 7:30 PM evening check
   i18n.py         English and Hindi messages
@@ -280,7 +285,7 @@ template.yaml   AWS SAM template
 python -m unittest discover -s tests
 ```
 
-144 tests cover:
+The tests cover:
 
 - the solar engine and planner, including the subsidy maths,
 - the daily results and Hindi messages,
@@ -297,7 +302,7 @@ python -m unittest discover -s tests
 | [Open-Meteo](https://open-meteo.com) forecast and air-quality APIs | Measured and forecast sunlight on tilted panels, cloud, temperature, rain, PM2.5, AQI, aerosol optical depth |
 | [NASA POWER](https://power.larc.nasa.gov) | Long-term monthly sunlight for planning |
 | PM Surya Ghar (PIB, March 2025) | ₹30,000/kW for the first 2 kW and ₹18,000 for the 3rd kW, capped at ₹78,000 |
-| Delhi Cabinet decision (May 2025) and Delhi Solar Policy 2024 | State top-up of ₹10,000/kW (up to ₹30,000). Generation incentive of ₹3/unit (up to 3 kW) or ₹2/unit (3–10 kW) for 5 years |
+| Delhi Solar Energy Policy 2023, second amendment (17 September 2026) | State top-up of ₹26,000/kW up to 3 kW (at most ₹78,000). New homes no longer get the ₹3 or ₹2 a unit generation incentive |
 | DERC tariff and the Delhi power subsidy | Energy slabs; up to 200 units a month free, 50% off (up to ₹800) for 201–400 |
 | UP Solar Energy Policy 2022; UPERC tariff (unchanged for 2026-27) | ₹15,000/kW state subsidy (up to ₹30,000); urban slabs ₹5.50 / ₹6 / ₹6.50 / ₹7 |
 | Haryana state help under PM Surya Ghar; HERC tariff 2025-26 (kept for 2026-27) | ₹50,000 below ₹1.8 lakh income, ₹10,000/kW (up to ₹20,000) for ₹1.8–3 lakh; two slab tables either side of 100 units |
