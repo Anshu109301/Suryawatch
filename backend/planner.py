@@ -46,8 +46,12 @@ def delhi_subsidised(units: float, bill: float) -> float:
 
 
 def units_from_bill(bill: float, state=None) -> float:
-    """Invert the state's slab tariff: monthly bill (Rs, energy charges only) -> units."""
-    charge = states.get(state).energy_charge
+    """Monthly bill (Rs, energy charges after the state's free-unit scheme) -> units.
+
+    Schemes like Delhi's jump at a limit (400 units cost Rs 750, 401 cost about Rs 1,506); a bill inside such a
+    jump gives the units at the limit.
+    """
+    charge = states.get(state).bill
     lo, hi = 0.0, 20000.0
     for _ in range(60):
         mid = (lo + hi) / 2
@@ -78,11 +82,17 @@ def monthly_yield_per_kwp(lat: float, lon: float) -> tuple[list[float], str]:
     return [g * d * TILT_GAIN * PLAN_PR for g, d in zip(ghi, days)], source
 
 
+def _setting(req: dict, key: str, default: float) -> float:
+    """An optional number: the default only when it is missing, so an explicit 0 is kept."""
+    value = req.get(key)
+    return default if value in (None, "") else float(value)
+
+
 def plan(req: dict) -> dict:
     lat, lon = float(req["lat"]), float(req["lon"])
     st = states.get(req.get("state"))
     income = states.income_band(req.get("income"))
-    usable_fraction = float(req.get("usable_fraction") or 0.7)
+    usable_fraction = _setting(req, "usable_fraction", 0.7)
     roof_area = float(req.get("roof_area_m2") or 0)
     if roof_area <= 0:
         raise ValueError("Roof area must be more than 0 square metres.")
@@ -94,8 +104,12 @@ def plan(req: dict) -> dict:
         raise ValueError("Enter your monthly units or your monthly bill.")
     if units <= 0:
         raise ValueError("Monthly units must be more than 0.")
-    cost_per_kw = float(req.get("cost_per_kw") or DEFAULT_COST_PER_KW)
-    export_rate = float(req.get("export_rate") or DEFAULT_EXPORT_RATE)
+    cost_per_kw = _setting(req, "cost_per_kw", DEFAULT_COST_PER_KW)
+    export_rate = _setting(req, "export_rate", DEFAULT_EXPORT_RATE)
+    if not 0 < usable_fraction <= 1:
+        raise ValueError("The usable share of the roof must be between 1% and 100%.")
+    if cost_per_kw <= 0 or export_rate < 0:
+        raise ValueError("Cost per kW must be more than 0, and the export rate can't be negative.")
 
     kwh_per_kwp, ghi_source = monthly_yield_per_kwp(lat, lon)
     yearly_per_kwp = sum(kwh_per_kwp)
@@ -113,7 +127,7 @@ def plan(req: dict) -> dict:
     kw = round(panels * PANEL_W / 1000, 2)
 
     gross_cost = kw * cost_per_kw
-    sub_central = central_subsidy(kw)
+    sub_central = min(central_subsidy(kw), gross_cost)      # never more than the system costs
     sub_state = min(st.subsidy(kw, income), max(gross_cost - sub_central, 0.0))
     net_cost = gross_cost - sub_central - sub_state
 

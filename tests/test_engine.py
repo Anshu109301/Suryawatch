@@ -73,7 +73,25 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(planner.energy_charge(150), 450)
         self.assertEqual(planner.energy_charge(300), 1050)
         self.assertEqual(planner.energy_charge(500), 600 + 900 + 650)
-        self.assertAlmostEqual(planner.units_from_bill(1050), 300, delta=1)
+
+    def test_bill_to_units_counts_the_free_unit_scheme(self):
+        for state, units in (("delhi", 300), ("delhi", 400), ("delhi", 500), ("punjab", 450), ("up", 400)):
+            bill = planner.states.get(state).bill(units)
+            self.assertAlmostEqual(planner.units_from_bill(bill, state), units, delta=1, msg=f"{state} {units}")
+        self.assertAlmostEqual(planner.units_from_bill(1050, "delhi"), 400, delta=1)     # inside the jump at 400
+
+    def test_explicit_zero_and_bad_settings(self):
+        home = {"lat": DELHI[0], "lon": DELHI[1], "roof_area_m2": 80, "monthly_units": 400, "state": "delhi"}
+        self.assertEqual(planner.plan({**home, "export_rate": 0})["inputs"]["export_rate"], 0)
+        self.assertEqual(planner.plan({**home, "cost_per_kw": ""})["inputs"]["cost_per_kw"], 60000)
+        for bad in ({"usable_fraction": 0}, {"usable_fraction": 1.5}, {"cost_per_kw": 0}, {"export_rate": -1}):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                planner.plan({**home, **bad})
+
+    def test_subsidy_never_exceeds_the_cost(self):
+        r = planner.plan({"lat": DELHI[0], "lon": DELHI[1], "roof_area_m2": 80, "monthly_units": 400,
+                          "state": "delhi", "cost_per_kw": 10000})
+        self.assertEqual((r["net_cost"], r["central_subsidy"], r["state_subsidy"]), (0, r["gross_cost"], 0))
 
     def test_subsidies(self):
         self.assertEqual(planner.central_subsidy(1), 30000)
@@ -167,6 +185,27 @@ class VerdictTests(unittest.TestCase):
     def test_calibration(self):
         v = self.run_case(0.95, aod=0.4)
         self.assertAlmostEqual(verdict.calibrate_pr(self.system, v), 0.85 * v["performance_after_haze"], places=2)
+
+    # ---- the haze estimate is capped at what was really lost, and early readings don't become big numbers
+    def test_haze_share_never_exceeds_the_shortfall(self):
+        v = self.run_case(0.86, aod=1.6)                # the estimate says 30%, but only 14% was lost
+        self.assertEqual((v["code"], v["haze_loss"], v["panel_share"]), ("smog", 0.3, 0))
+        self.assertAlmostEqual(v["haze_share"], v["shortfall"], places=3)
+        self.assertIn("14%", v["message"])
+
+    def test_no_smog_day_when_nothing_was_lost(self):
+        self.assertEqual(self.run_case(1.0, aod=1.6)["code"], "healthy")
+
+    def test_early_reading_is_too_early(self):
+        v = self.run_case(0.01, aod=0.3, at="08:00")
+        self.assertEqual(v["code"], "too_early")
+        self.assertNotIn("rupees_lost_per_week", v)
+
+    def test_unknown_state_does_not_hide_an_earlier_fault(self):
+        rows = [{"time": f"{self.date}T10:00", "state": "F07"}, {"time": f"{self.date}T12:00", "state": "----"}]
+        self.assertEqual(verdict.inverter_fault(rows, self.date)["state"], "F07")
+        rows.append({"time": f"{self.date}T13:00", "state": "Normal"})
+        self.assertIsNone(verdict.inverter_fault(rows, self.date))
 
 
 class ApiTests(unittest.TestCase):

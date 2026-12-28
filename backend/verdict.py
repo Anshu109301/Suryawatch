@@ -26,6 +26,7 @@ BASE_AOD = 0.4
 HAZE_PER_AOD = 0.25
 HEALTHY_AT = 0.92
 FINAL_AFTER_HOUR = 18          # an E-Today reading after 6 PM counts as the day's total
+MIN_DAY_SHARE = 0.2            # before this share of the day's sunlight, a reading is too early to judge
 DEFAULT_UNIT_VALUE = 6.0       # Rs per unit (bill saving + incentive), overridable per system
 
 
@@ -87,7 +88,8 @@ def diagnose_day(system: dict, date: str, readings: list[dict], hourly: list[dic
     final = at.hour >= FINAL_AFTER_HOUR or (day_total > 0 and expected_energy_until(hourly, date, at) >= 0.97 * day_total)
     expected = day_total if final else expected_energy_until(hourly, date, at)
     actual = float(reading["e_today_kwh"])
-    if expected < 0.05:
+    # early in the day a small misread becomes a huge "Rs a week", so wait for a fair share of the sunlight
+    if expected < 0.05 or (not final and expected < MIN_DAY_SHARE * day_total):
         return {**base, "code": "too_early", "title": tr(L, "too_early.title"), "message": tr(L, "too_early.msg"),
                 "final": final, "actual_kwh": actual, "expected_kwh": round(expected, 2)}
 
@@ -99,17 +101,18 @@ def diagnose_day(system: dict, date: str, readings: list[dict], hourly: list[dic
     # shares of what the sunlight allowed, so they add up: performance + shortfall = 100%,
     # and the shortfall is the haze plus whatever is left over (dust, shade or a fault on this roof)
     shortfall = max(0.0, 1 - pi)
-    panel_share = max(0.0, 1 - pi - haze)
+    haze_share = min(haze, shortfall)          # the estimate can't explain more than was actually lost
+    panel_share = max(0.0, shortfall - haze_share)
     unit_value = float(system.get("unit_value") or DEFAULT_UNIT_VALUE)
     lost_kwh = max(0.0, expected_after_haze - actual)
-    day_fraction = 1.0 if final else max(expected / max(day_total, 0.01), 0.05)
+    day_fraction = 1.0 if final else expected / day_total
     rupees_week = lost_kwh / day_fraction * 7 * unit_value
 
     result = {**base, "final": final, "reading_time": reading["time"],
               "actual_kwh": round(actual, 2), "expected_kwh": round(expected, 2),
               "performance": round(pi, 3), "haze_loss": round(haze, 3),
               "performance_after_haze": round(pi_adj, 3), "panel_loss": round(panel_loss, 3),
-              "shortfall": round(shortfall, 3), "panel_share": round(panel_share, 3),
+              "shortfall": round(shortfall, 3), "haze_share": round(haze_share, 3), "panel_share": round(panel_share, 3),
               "lost_kwh": round(lost_kwh, 2), "rupees_lost_per_week": round(rupees_week, 0)}
 
     cloudy = sky.get("sky_factor") is not None and sky["sky_factor"] < 0.45
@@ -118,11 +121,11 @@ def diagnose_day(system: dict, date: str, readings: list[dict], hourly: list[dic
     pct = lambda x: f"{x * 100:.0f}"
 
     if pi_adj >= HEALTHY_AT:
-        if haze >= 0.08:
+        if haze_share >= 0.08:
             code = "smog"
             air_txt = ", ".join(p for p in (f"AOD {aod:.2f}" if aod is not None else "",
                                             f"PM2.5 {pm25:.0f}" if pm25 is not None else "") if p)
-            msg = tr(L, "smog.msg", air=air_txt, haze=pct(haze))
+            msg = tr(L, "smog.msg", air=air_txt, haze=pct(haze_share))
         else:
             code = "healthy"
             msg = tr(L, "healthy.msg", pi=pct(pi))
@@ -158,7 +161,7 @@ def inverter_fault(readings: list[dict], date: str) -> dict | None:
             return None                      # most recent state is fine
         if any(w in s for w in FAULT_WORDS) or re_code(s):
             return r
-        return None
+        # a state we don't recognise says nothing either way: look at the reading before it
     return None
 
 
