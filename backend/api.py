@@ -45,6 +45,7 @@ import planner
 import pool
 import reader
 import report
+import scheme
 import solar
 import states
 import store
@@ -112,7 +113,7 @@ def make_plan(event, _p, _m):
         store.put(f"PLAN#{plan_id}", "META", {"created": store.now_iso(), "result": result})
     except Exception as exc:  # saving is nice-to-have; never fail the user's plan over it
         print(f"could not save plan: {exc}")
-    return {"plan_id": plan_id, **result}
+    return {"plan_id": plan_id, **result, "scheme": scheme.notice(req.get("lang"), result)}
 
 
 def expected_curve(_e, params, _m):
@@ -267,7 +268,8 @@ def state_rules(_e, p, m):
 def paperwork_guide(_e, p, _m):
     kw = num(p, "kw", None, 0.5, 30) if p.get("kw") not in (None, "") else None
     units = num(p, "units", None, 1, 20000) if p.get("units") not in (None, "") else None
-    return paperwork.guide(p.get("state"), p.get("lang"), kw=kw, income=p.get("income"), units=units)
+    guide = paperwork.guide(p.get("state"), p.get("lang"), kw=kw, income=p.get("income"), units=units)
+    return {**guide, "scheme": scheme.notice(p.get("lang"))}
 
 
 def surya_chat(event, _p, _m):

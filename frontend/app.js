@@ -425,6 +425,10 @@
 
   const monthName = (i) => new Date(2026, i, 1).toLocaleDateString(LOCALE(), { month: "short" });
 
+  // a dated notice about the central scheme (backend/scheme.py); the text comes in the right language
+  const schemeHtml = (n) => (n ? `<div class="scheme-notice" role="note"><b>${esc(n.title)}</b><p>${esc(n.text)}</p>${n.no_subsidy ? `<p>${esc(n.no_subsidy.text)}</p>` : ""}
+    <a href="${esc(n.url)}" target="_blank" rel="noopener">pmsuryaghar.gov.in</a></div>` : "");
+
   let lastPlan = null;
   function renderPlan(r) {
     lastPlan = r;
@@ -449,6 +453,7 @@
         <div class="stat"><div class="label">${t("CO₂ avoided")}</div><div class="value num">${t("{n} t/yr", { n: r.co2_tonnes_per_year })}</div></div>
         <div class="stat"><div class="label">${t("Subsidy total")}</div><div class="value good num">${lakh(subsidy)}</div></div>
       </div>
+      ${schemeHtml(r.scheme)}
       ${notes}
       <table class="breakdown">
         <tr><td>${t("System cost ({kw} kW × {cost})", { kw: r.system_kw, cost: inr(r.inputs.cost_per_kw) })}</td><td>${inr(r.gross_cost)}</td></tr>
@@ -497,6 +502,7 @@
       t("Cost after subsidy: {cost} (subsidy {subsidy})", { cost: inr(r.net_cost), subsidy: inr(r.central_subsidy + r.state_subsidy) }),
       t("Benefit: about {rs} a month", { rs: inr(r.monthly_benefit_avg) }) + "; " +
         (r.payback_years == null ? t("payback over 25 years") : t("pays back in {n} years", { n: r.payback_years })),
+      ...(r.scheme ? [`${r.scheme.title}: ${r.scheme.text}`] : []),
       t("Plan your own roof: {link}", { link: appLink("#plan") }),
     ].join("\n"));
     helperBox($("plan-ask"), "plan", () => ({ system_kw: r.system_kw, yearly_units: r.yearly_generation_kwh, net_cost: r.net_cost,
@@ -662,6 +668,7 @@
     const docs = g.documents.map((d) => `<li><label><input type="checkbox" data-doc="${esc(d.id)}"${have.has(d.id) ? " checked" : ""}>
         <span><b>${esc(d.title)}</b><br><span class="hint">${esc(d.why)}</span></span></label></li>`).join("");
     $("guide-body").innerHTML = `
+      ${schemeHtml(g.scheme)}
       ${money}
       ${g.state_note ? `<p class="note">${esc(g.state_note)}</p>` : ""}
       <h2 class="g-h g-routes-h">${t("Ways to go solar")}</h2>

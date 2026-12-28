@@ -18,6 +18,7 @@ import assistant
 import paperwork
 import planner
 import pool
+import scheme
 import states
 import watch
 
@@ -395,5 +396,9 @@ def quick_reply(text: str, ctx: dict, L: str) -> dict:
                        "रूफ़टॉप रास्ता, छत साझा करना, या आपकी छत का आज का नतीजा बता सकता हूँ। नीचे दिए सवालों में से एक पूछें।"}[L]
     if caveat and intent in ("plan", "subsidy", "next", "documents") and caveat not in reply:
         reply += ("\n" if "\n" in reply else " ") + caveat
+    if intent in ("plan", "subsidy", "next"):          # money or steps that count on the central scheme
+        n = scheme.notice(L)
+        if n:
+            reply += f"\n{n['title']}{'।' if L == 'hi' else '.'} {n['text']}"
     return {"reply": reply, "lang": L, "model": "rules", "tools": used, "actions": actions_for(used, L), "mode": "rules",
             "menu": intent is None or (intent == "free" and st != "delhi")}
