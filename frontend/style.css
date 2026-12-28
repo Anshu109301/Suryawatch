@@ -220,6 +220,7 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--green
 .rtable { width: 100%; border-collapse: collapse; font-size: 15px; }
 .rtable th { text-align: left; font-size: 13px; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); padding: 6px 8px 6px 0; }
 .rtable td { border-bottom: 1px solid var(--grid); padding: 7px 8px 7px 0; white-space: nowrap; }
+#plan-money td:first-child { white-space: normal; }        /* long labels wrap, so both number columns fit a phone */
 .legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--ink-2); margin: 2px 0 6px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .key-line { display: inline-block; width: 18px; height: 2px; background: var(--green); border-radius: 1px; }
