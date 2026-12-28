@@ -124,6 +124,10 @@ def _ask_image(image: bytes, fmt: str, prompt: str, parse, max_tokens: int = 700
             last_error = type(exc).__name__
             print(f"Bedrock model {model} failed: {last_error} {exc}")
             continue
+        except (ValueError, KeyError, TypeError) as exc:      # it answered, but not with usable JSON
+            last_error = "unclear reply"
+            print(f"Bedrock model {model} gave an unusable reply: {type(exc).__name__} {exc}")
+            continue
     raise ReaderUnavailable(f"The AI couldn't read the photo just now ({last_error}). Type the numbers in for now.")
 
 
