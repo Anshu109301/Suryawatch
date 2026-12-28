@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SuryaWatch</title>
+  <meta name="description" content="Plan rooftop solar for your home, then make sure it delivers. Built for Environmental Hacks 2026.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='7' fill='%23C98A00'/%3E%3Cg stroke='%23C98A00' stroke-width='2.5' stroke-linecap='round'%3E%3Cpath d='M16 2v4M16 26v4M2 16h4M26 16h4M6 6l3 3M23 23l3 3M6 26l3-3M23 9l3-3'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="brand" href="#plan" aria-label="SuryaWatch home">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="6.5"/><g><path d="M16 2.5v4M16 25.5v4M2.5 16h4M25.5 16h4M6.4 6.4l2.8 2.8M22.8 22.8l2.8 2.8M6.4 25.6l2.8-2.8M22.8 9.2l2.8-2.8"/></g></svg>
+        <span>SuryaWatch</span>
+      </a>
+      <div class="top-right">
+        <nav class="tabs" role="tablist">
+          <button role="tab" id="tab-plan" aria-controls="view-plan" aria-selected="true">Plan</button>
+          <button role="tab" id="tab-subsidy" aria-controls="view-subsidy" aria-selected="false">Subsidy</button>
+          <button role="tab" id="tab-watch" aria-controls="view-watch" aria-selected="false">Watch</button>
+          <button role="tab" id="tab-pool" aria-controls="view-pool" aria-selected="false">Pool</button>
+          <button role="tab" id="tab-impact" aria-controls="view-impact" aria-selected="false">Impact</button>
+        </nav>
+        <button type="button" id="lang-btn" class="lang-btn" lang="hi" data-dyn aria-label="हिंदी में देखें">हिंदी</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="api-banner" class="banner server-box" hidden>
+    <p><b>The app is not connected to its server yet.</b> Paste the server address (ApiUrl) from the AWS deployment.</p>
+    <form id="api-form" class="search-row" novalidate>
+      <input id="api-url" type="url" inputmode="url" autocomplete="off" placeholder="https://xxxx.execute-api.us-east-1.amazonaws.com" aria-label="Server address">
+      <button type="submit" class="btn small">Connect</button>
+    </form>
+    <p id="api-msg" class="hint" role="status"></p>
+  </div>
+
+  <main class="wrap">
+    <!-- =============================================================== PLAN -->
+    <section id="view-plan" role="tabpanel" aria-labelledby="tab-plan">
+      <div class="intro page-hero page-hero-plan">
+        <h1>Should your home go solar?</h1>
+        <p>Mark your roof, enter your electricity use, and see the system size, what you pay after subsidies, and how fast it pays back.</p>
+      </div>
+
+      <div class="plan-grid">
+        <form id="plan-form" class="card" novalidate>
+          <h2><span class="step">1</span> Find your roof</h2>
+          <div class="search-row">
+            <input id="search" type="search" placeholder="Search an area or landmark, or paste a Google Maps link" autocomplete="off" aria-label="Search address">
+            <button type="button" id="search-btn" class="btn ghost">Search</button>
+            <button type="button" id="locate-btn" class="btn ghost" title="Use my location">My location</button>
+          </div>
+          <div id="search-results" class="search-results" hidden data-dyn></div>
+          <div class="coord-row">
+            <label class="field">Latitude<input id="lat-in" type="text" inputmode="decimal" placeholder="28.7041" autocomplete="off"></label>
+            <label class="field">Longitude<input id="lon-in" type="text" inputmode="decimal" placeholder="77.1025" autocomplete="off"></label>
+            <button type="button" id="coord-btn" class="btn ghost">Go</button>
+          </div>
+          <p class="hint coord-hint">Know the exact spot? Type its latitude and longitude. In Google Maps, long-press your roof to see them.</p>
+          <div id="map" class="map" aria-label="Satellite map" data-dyn></div>
+          <div class="map-tools">
+            <button type="button" id="draw-btn" class="btn small">Draw roof outline</button>
+            <button type="button" id="clear-btn" class="btn small ghost">Clear</button>
+            <span id="map-hint" class="hint">Click the map to place your home, then draw the roof.</span>
+          </div>
+
+          <h2><span class="step">2</span> Roof and usage</h2>
+          <div class="field-row">
+            <label class="field">Roof area
+              <span class="with-unit"><input id="area" type="number" min="1" step="1" inputmode="decimal" required>
+                <select id="area-unit" aria-label="Area unit"><option value="sqft">sq ft</option><option value="m2">m²</option></select></span>
+            </label>
+            <label class="field">State
+              <select id="state"><option value="delhi">Delhi</option><option value="up">Uttar Pradesh</option><option value="haryana">Haryana</option><option value="punjab">Punjab</option><option value="other">Other state</option></select>
+            </label>
+          </div>
+          <p class="hint" id="state-hint">SuryaWatch picks the state from the map. Change it if it's wrong.</p>
+          <label class="field" id="income-field" hidden>Family income a year (Haryana's subsidy depends on it)
+            <select id="income">
+              <option value="">Above ₹3 lakh, or I'd rather not say</option>
+              <option value="1.8_to_3">₹1.8 lakh to ₹3 lakh</option>
+              <option value="below_1.8">Below ₹1.8 lakh (Antyodaya)</option>
+            </select>
+          </label>
+          <p class="hint">Enter the whole roof. SuryaWatch counts about 70% of it for panels, leaving room for the water tank, stairs and edges.</p>
+
+          <fieldset class="field usage-field">
+            <legend>Monthly electricity</legend>
+            <div class="seg" role="radiogroup">
+              <label><input type="radio" name="usage-kind" value="units" checked> Units</label>
+              <label><input type="radio" name="usage-kind" value="bill"> Bill (₹)</label>
+            </div>
+            <input id="usage" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 400" aria-label="Monthly units or bill" required>
+          </fieldset>
+
+          <div class="bill-row">
+            <label class="btn small ghost file-btn">Read my bill from a photo<input type="file" id="bill-file" accept="image/jpeg,image/png,image/webp" hidden></label>
+            <span class="hint" id="bill-msg">Fills in your units, electricity company and load. The photo is not saved, and your name, address and account numbers are not read.</span>
+          </div>
+
+          <details class="advanced">
+            <summary>Advanced assumptions</summary>
+            <label class="field">Installed cost per kW before subsidy (₹)
+              <input id="cost" type="number" min="20000" step="1000" value="60000" inputmode="numeric">
+            </label>
+            <label class="field">Sanctioned load (kW, printed on your bill)
+              <input id="sload" type="number" min="0.5" step="0.5" placeholder="e.g. 3" inputmode="decimal">
+            </label>
+            <label class="field">Share of the roof that can hold panels (%)
+              <input id="usable" type="number" min="30" max="100" step="5" value="70" inputmode="numeric">
+            </label>
+          </details>
+
+          <p id="plan-error" class="error" role="alert" hidden></p>
+          <button type="submit" id="plan-btn" class="btn primary wide">Plan my solar</button>
+        </form>
+
+        <section id="plan-result" class="card result" aria-live="polite">
+          <div class="empty">
+            <span class="surya-face empty-face" aria-hidden="true"></span>
+            <p>Your plan appears here.</p>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- =============================================================== SUBSIDY (paperwork checklist) -->
+    <section id="view-subsidy" role="tabpanel" aria-labelledby="tab-subsidy" hidden>
+      <div class="intro page-hero page-hero-subsidy">
+        <h1>Get your subsidy</h1>
+        <p>Every step of the PM Surya Ghar paperwork for your state: who does it, the documents to keep ready, and the mistakes that get applications stuck. Tick steps off as you go; this phone remembers.</p>
+      </div>
+      <form id="g-form" class="card g-form no-print" novalidate>
+        <div class="field-row g-row">
+          <label class="field">State
+            <select id="g-state"><option value="delhi">Delhi</option><option value="up">Uttar Pradesh</option><option value="haryana">Haryana</option><option value="punjab">Punjab</option><option value="other">Other state</option></select>
+          </label>
+          <label class="field">System size (kW, optional)
+            <input id="g-kw" type="number" min="0.5" max="30" step="0.05" inputmode="decimal" placeholder="e.g. 3">
+          </label>
+          <label class="field">Monthly units (optional)
+            <input id="g-units" type="number" min="1" step="1" inputmode="numeric" placeholder="e.g. 400">
+          </label>
+        </div>
+        <label class="field" id="g-income-field" hidden>Family income a year (Haryana's help depends on it)
+          <select id="g-income">
+            <option value="">Above ₹3 lakh, or I'd rather not say</option>
+            <option value="1.8_to_3">₹1.8 lakh to ₹3 lakh</option>
+            <option value="below_1.8">Below ₹1.8 lakh (Antyodaya)</option>
+          </select>
+        </label>
+        <p class="hint">Made a plan? Its state, size and units are filled in for you.</p>
+      </form>
+      <div id="guide-body" aria-live="polite"><p class="hint">Loading...</p></div>
+    </section>
+
+    <!-- =============================================================== WATCH -->
+    <section id="view-watch" role="tabpanel" aria-labelledby="tab-watch" hidden>
+      <div class="intro page-hero page-hero-watch">
+        <h1>Is your solar working as it should?</h1>
+        <p>Photograph your inverter display. SuryaWatch compares what your roof made with what the day's sunlight should give, and tells you whether a shortfall is smog, dust or a fault.</p>
+      </div>
+
+      <!-- one-time setup -->
+      <div id="w-setup" class="card" hidden>
+        <h2><span class="step">1</span> Set up your rooftop</h2>
+        <p class="hint">Once per system. This device remembers it, and you can share the link with your family.</p>
+        <div class="field-row">
+          <label class="field">Name<input id="s-name" value="Our rooftop" maxlength="60"></label>
+          <label class="field">Location (latitude, longitude)<input id="s-loc" placeholder="28.7041, 77.1025" inputmode="decimal"></label>
+        </div>
+        <div class="map-tools">
+          <button type="button" id="s-from-plan" class="btn small ghost">Use location from Plan</button>
+          <button type="button" id="s-my" class="btn small ghost">Use my location</button>
+          <span class="hint">Or long-press your building in Google Maps and paste the numbers.</span>
+        </div>
+        <div class="field-row three" style="margin-top:14px">
+          <label class="field">System size (kW)<input id="s-kwp" type="number" min="0.5" step="0.1" value="3" inputmode="decimal"></label>
+          <label class="field">Panels face
+            <select id="s-facing"><option value="180">South</option><option value="135">South-east</option><option value="225">South-west</option><option value="90">East</option><option value="270">West</option><option value="0">North</option></select>
+          </label>
+          <label class="field">Tilt (degrees)<input id="s-tilt" type="number" min="0" max="60" step="1" value="20" inputmode="numeric"></label>
+        </div>
+        <details class="advanced">
+          <summary>Advanced</summary>
+          <label class="field">Value of one unit to you (₹, bill saving plus incentive)
+            <input id="s-unit" type="number" min="1" max="30" step="0.5" value="6" inputmode="decimal">
+          </label>
+          <label class="field">Installer's promise (units per year, optional)
+            <input id="s-promise" type="number" min="100" step="50" placeholder="e.g. 4500" inputmode="numeric">
+          </label>
+        </details>
+        <p id="s-error" class="error" role="alert" hidden></p>
+        <button type="button" id="s-save" class="btn primary wide">Start watching</button>
+        <div class="open-existing">
+          <label class="field" for="s-open-id">Already set up? Paste your SuryaWatch link or system ID</label>
+          <div class="search-row">
+            <input id="s-open-id" type="text" placeholder="e.g. cc2572e846" autocomplete="off">
+            <button type="button" id="s-open" class="btn ghost">Open</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- dashboard -->
+      <div id="w-dash" hidden>
+        <div class="card dash-head">
+          <div class="dash-title">
+            <h2 id="d-name">Our rooftop</h2>
+            <p class="hint" id="d-meta"></p>
+          </div>
+          <div class="date-nav">
+            <button type="button" id="d-prev" class="btn small ghost" aria-label="Previous day">‹</button>
+            <input type="date" id="d-date" aria-label="Day">
+            <button type="button" id="d-next" class="btn small ghost" aria-label="Next day">›</button>
+          </div>
+          <div class="dash-actions">
+            <button type="button" id="d-report" class="btn small">Report for installer</button>
+            <button type="button" id="d-share" class="btn small ghost">Copy link</button>
+            <button type="button" id="d-switch" class="btn small ghost">Other system</button>
+          </div>
+        </div>
+
+        <div class="dash-grid">
+          <section class="card" id="d-verdict" aria-live="polite"><p class="hint">Loading...</p></section>
+
+          <section class="card">
+            <h2>Add readings</h2>
+            <p class="hint">Photograph every screen the inverter shows: power now, today's energy (E-Today) and total energy. Upload original photos, not WhatsApp copies, so the time they were taken comes through.</p>
+            <div class="upload-row">
+              <label class="btn primary file-btn">Take a photo<input type="file" id="r-camera" accept="image/*" capture="environment" hidden></label>
+              <label class="btn ghost file-btn">Upload photos<input type="file" id="r-files" accept="image/jpeg,image/png,image/webp" multiple hidden></label>
+              <button type="button" id="r-manual" class="btn ghost">Type a reading</button>
+            </div>
+            <div id="r-review"></div>
+            <p id="r-error" class="error" role="alert" hidden></p>
+            <button type="button" id="r-save" class="btn primary wide" hidden>Save readings</button>
+          </section>
+        </div>
+
+        <section class="card" id="d-outlook" hidden></section>
+
+        <section class="card" id="d-dust" hidden></section>
+
+        <section class="card" id="d-promise" hidden></section>
+
+        <section class="card" id="d-charts"></section>
+
+        <div class="dash-grid">
+          <section class="card">
+            <h2>Your panels, day by day</h2>
+            <p class="hint">Each square is one day: how much of the possible output your panels gave, after allowing for haze. Darker green is better. Click a day to open it.</p>
+            <div id="d-heat"></div>
+            <div id="d-clean"></div>
+          </section>
+          <section class="card">
+            <h2>Email alerts</h2>
+            <p class="hint">Every evening at 7:30 PM SuryaWatch checks the day and emails you if the panels need cleaning, the inverter shows a fault, it was a smog day, or no reading was added.</p>
+            <div class="search-row">
+              <input id="a-email" type="email" placeholder="you@example.com" autocomplete="email" aria-label="Email for alerts">
+              <button type="button" id="a-save" class="btn">Get alerts</button>
+            </div>
+            <p id="a-msg" class="hint" role="status"></p>
+            <button type="button" id="a-test" class="btn small ghost">Send today's check now</button>
+          </section>
+        </div>
+
+        <section class="card">
+          <h2>Readings on this day</h2>
+          <div id="d-readings"></div>
+          <div class="upload-row" style="margin-top:12px">
+            <button type="button" id="d-cleaned" class="btn ghost">We cleaned the panels today</button>
+            <span id="d-events" class="hint"></span>
+          </div>
+          <div id="d-cut" style="margin-top:12px">
+            <p class="hint">Power cut on this day? The inverter stops without the grid, so SuryaWatch leaves those hours out.</p>
+            <div class="search-row">
+              <input id="cut-time" type="time" value="13:00" aria-label="When the power cut started">
+              <select id="cut-hours" aria-label="How long it lasted"><option value="0.5">½ hour</option><option value="1" selected>1 hour</option><option value="2">2 hours</option><option value="3">3 hours</option><option value="4">4 hours</option><option value="6">6 hours</option></select>
+              <button type="button" id="cut-add" class="btn small ghost">Add power cut</button>
+            </div>
+            <div id="cut-list"></div>
+            <p id="cut-error" class="error" role="alert" hidden></p>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- =============================================================== POOL (shared solar) -->
+    <section id="view-pool" role="tabpanel" aria-labelledby="tab-pool" hidden>
+      <div class="intro page-hero page-hero-pool">
+        <h1>Share one solar system</h1>
+        <p>Three or four families, one sunny roof. Split the cost and the bill savings fairly, with each family's share credited on its own electricity bill.</p>
+      </div>
+
+      <div id="pool-planner" class="plan-grid">
+        <form id="pool-form" class="card" novalidate>
+          <h2><span class="step">1</span> The shared roof</h2>
+          <div class="map-tools">
+            <button type="button" id="p-from-plan" class="btn small ghost">Use the roof from Plan</button>
+            <button type="button" id="p-my" class="btn small ghost">Use my location</button>
+          </div>
+          <div class="field-row" style="margin-top:12px">
+            <label class="field">Location (latitude, longitude)<input id="p-loc" placeholder="28.7041, 77.1025" inputmode="decimal"></label>
+            <label class="field">Roof area
+              <span class="with-unit"><input id="p-area" type="number" min="1" step="1" inputmode="decimal">
+                <select id="p-area-unit" aria-label="Area unit"><option value="sqft">sq ft</option><option value="m2">m²</option></select></span>
+            </label>
+          </div>
+          <div class="field-row">
+            <label class="field">State
+              <select id="p-state"><option value="delhi">Delhi</option><option value="up">Uttar Pradesh</option><option value="haryana">Haryana</option><option value="punjab">Punjab</option><option value="other">Other state</option></select>
+            </label>
+            <label class="field">Name of the pool<input id="p-name" value="Our solar pool" maxlength="60"></label>
+          </div>
+          <p class="hint">Not sure of the location? Long-press the building in Google Maps and paste the numbers.</p>
+
+          <h2><span class="step">2</span> The families</h2>
+          <p class="hint">Add each family with its own electricity connection, and its monthly units from the bill. Mark whose roof it is.</p>
+          <div id="p-members" class="p-members" data-dyn></div>
+          <button type="button" id="p-add" class="btn small ghost">Add a family</button>
+
+          <h2><span class="step">3</span> How to share</h2>
+          <div class="seg seg-wrap" role="radiogroup" aria-label="How to share">
+            <label><input type="radio" name="p-split" value="best" checked> Best saving for the group</label>
+            <label><input type="radio" name="p-split" value="usage"> By each family's use</label>
+            <label><input type="radio" name="p-split" value="money"> By money put in</label>
+            <label><input type="radio" name="p-split" value="equal"> Equal shares</label>
+          </div>
+          <p class="hint" id="p-split-hint"></p>
+
+          <details class="advanced">
+            <summary>Advanced assumptions</summary>
+            <label class="field">Installed cost per kW before subsidy (₹)
+              <input id="p-cost" type="number" min="20000" step="1000" value="60000" inputmode="numeric">
+            </label>
+            <label class="field">Subsidy promised to the pool in writing (₹, optional)
+              <input id="p-subsidy" type="number" min="0" step="1000" placeholder="0" inputmode="numeric">
+            </label>
+            <label class="field">Share of the roof that can hold panels (%)
+              <input id="p-usable" type="number" min="30" max="100" step="5" value="70" inputmode="numeric">
+            </label>
+          </details>
+
+          <p id="p-error" class="error" role="alert" hidden></p>
+          <button type="submit" id="p-btn" class="btn primary wide">Plan the pool</button>
+          <div class="open-existing">
+            <label class="field" for="p-open-id">Already have a pool? Paste its link or ID</label>
+            <div class="search-row">
+              <input id="p-open-id" type="text" placeholder="e.g. 60a037a75b" autocomplete="off">
+              <button type="button" id="p-open" class="btn ghost">Open</button>
+            </div>
+          </div>
+        </form>
+
+        <section id="pool-result" class="card result" aria-live="polite">
+          <div class="empty">
+            <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M6 54V30l12-9 12 9v24M34 54V36l12-9 12 9v18M2 54h60"/><rect x="10" y="14" width="16" height="5" rx="1"/><circle cx="50" cy="12" r="5"/></svg>
+            <p>Your pool plan appears here.</p>
+          </div>
+        </section>
+      </div>
+
+      <div id="pool-page" hidden></div>
+    </section>
+
+    <!-- =============================================================== IMPACT (public) -->
+    <section id="view-impact" role="tabpanel" aria-labelledby="tab-impact" hidden>
+      <div class="intro page-hero page-hero-impact">
+        <h1>What SuryaWatch has done so far</h1>
+        <p>Live totals from every rooftop SuryaWatch watches and every roof it has planned. Names, addresses and locations are never shown.</p>
+      </div>
+      <div id="impact-body"><p class="hint">Loading...</p></div>
+    </section>
+
+    <!-- =============================================================== INSTALLER REPORT (print / PDF) -->
+    <section id="view-report" hidden>
+      <div class="card rep-controls no-print">
+        <div class="rep-bar">
+          <button type="button" id="rep-back" class="btn small ghost">‹ Back to dashboard</button>
+          <h2>Report for your installer</h2>
+        </div>
+        <p class="hint">Pick a period, check the report, then print it or save it as a PDF. You can also send the link; it opens this same report.</p>
+        <div class="rep-period">
+          <label class="field">Period
+            <select id="rep-preset">
+              <option value="30">Last 30 days</option><option value="7">Last 7 days</option>
+              <option value="month">This month</option><option value="prev">Last month</option><option value="custom">Choose dates</option>
+            </select>
+          </label>
+          <label class="field">From<input type="date" id="rep-from"></label>
+          <label class="field">To<input type="date" id="rep-to"></label>
+        </div>
+        <div class="share-row">
+          <button type="button" id="rep-print" class="btn primary">Print or save as PDF</button>
+          <button type="button" id="rep-share" class="btn ghost wa">Send the link on WhatsApp</button>
+        </div>
+      </div>
+      <article id="report-doc" class="report card" aria-live="polite"></article>
+    </section>
+
+    <!-- =============================================================== POOL SHARING AGREEMENT (print only) -->
+    <article id="pool-agreement" class="agreement" hidden></article>
+  </main>
+
+  <!-- =============================================================== SURYA (helper) -->
+  <button type="button" id="surya-fab" class="surya-fab no-print" aria-controls="surya-panel" aria-expanded="false">
+    <span class="surya-face fab-face" aria-hidden="true"></span>
+    <span class="fab-label">Ask Surya</span>
+  </button>
+  <section id="surya-panel" class="surya-panel no-print" role="dialog" aria-labelledby="surya-title" hidden>
+    <div class="surya-head">
+      <span class="surya-face head-face" aria-hidden="true"></span>
+      <div><b id="surya-title">Surya</b><span>Your solar helper</span></div>
+      <button type="button" id="surya-new" class="link-btn">New chat</button>
+      <button type="button" id="surya-close" class="surya-x" aria-label="Close">×</button>
+    </div>
+    <div id="surya-log" class="surya-log" aria-live="polite"></div>
+    <div id="surya-chips" class="chips surya-chips" data-dyn></div>
+    <form id="surya-form" class="surya-form" novalidate>
+      <button type="button" id="surya-mic" class="surya-mic" aria-label="Speak your question" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>
+      </button>
+      <input id="surya-q" type="text" maxlength="500" autocomplete="off" placeholder="Ask in English or Hindi" aria-label="Your question">
+      <button type="submit" id="surya-send" class="btn small">Send</button>
+    </form>
+    <p class="surya-foot">Surya uses SuryaWatch's own numbers and can make mistakes. Never share Aadhaar, bank or account numbers.</p>
+  </section>
+
+  <footer class="wrap foot">
+    <p>Sunlight: Open-Meteo and NASA POWER. Subsidies: PM Surya Ghar and the state rules of Delhi, Uttar Pradesh, Haryana and Punjab (checked December 2026). Estimates only; get vendor quotes before you buy.</p>
+    <p>Built on AWS for Environmental Hacks 2026.</p>
+    <p id="server-line" class="hint" hidden>Server: <span id="server-url" data-dyn></span> · <button type="button" id="server-change" class="link-btn">Change</button></p>
+  </footer>
+
+  <div id="tip" class="tip" role="tooltip" data-dyn hidden></div>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script src="config.js"></script>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
