@@ -975,6 +975,10 @@
         loadDay(viewDate);
       }));
     }
+    $("cut-error").hidden = true;
+    $("cut-list").innerHTML = (d.power_cuts || []).map((c) => `<p class="hint">${esc(t("Power cut from {time}, {n} h", { time: clock(c.time), n: c.hours }))}
+      <button type="button" class="link-btn" data-cut="${esc(c.time)}">${t("Remove")}</button></p>`).join("");
+    $("cut-list").querySelectorAll("[data-cut]").forEach((b) => (b.onclick = () => saveCut(b.dataset.cut, 0)));
     const cleaned = d.events.filter((e) => e.type === "cleaned").map((e) => e.time);
     const last = cleaned[cleaned.length - 1];
     say($("d-events"), last ? "Last cleaned: {date} at {time}" : "", last && { date: niceDate(last, { day: "numeric", month: "short" }), time: clock(last) });
@@ -1106,6 +1110,14 @@
     loadDay(viewDate);
     loadDust();
   };
+
+  async function saveCut(time, hours) {        // 0 hours removes it
+    try {
+      await api(`/systems/${sys.system_id}/events`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "power_cut", time, hours }) });
+      loadDay(viewDate);
+    } catch (ex) { say($("cut-error"), ex.message); $("cut-error").hidden = false; }
+  }
+  $("cut-add").onclick = () => { if ($("cut-time").value) saveCut(`${viewDate}T${$("cut-time").value}`, +$("cut-hours").value); };
 
   const shiftDay = (n) => { const d = new Date(viewDate + "T12:00"); d.setDate(d.getDate() + n); return localStamp(d).slice(0, 10); };
   $("d-prev").onclick = () => loadDay(shiftDay(-1));

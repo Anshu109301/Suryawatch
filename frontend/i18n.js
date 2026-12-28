@@ -271,6 +271,18 @@ window.SW_HI = {
   "Typed": "लिखी गई",
   "Remove": "हटाएँ",
   "Delete reading at {time}": "{time} वाली रीडिंग हटाएँ",
+  "Power cut on this day? The inverter stops without the grid, so SuryaWatch leaves those hours out.":
+    "इस दिन बिजली गई थी? ग्रिड के बिना इन्वर्टर रुक जाता है, इसलिए SuryaWatch वे घंटे नहीं गिनता।",
+  "When the power cut started": "बिजली कब गई",
+  "How long it lasted": "कितनी देर रही",
+  "½ hour": "आधा घंटा",
+  "1 hour": "1 घंटा",
+  "2 hours": "2 घंटे",
+  "3 hours": "3 घंटे",
+  "4 hours": "4 घंटे",
+  "6 hours": "6 घंटे",
+  "Add power cut": "बिजली कटौती जोड़ें",
+  "Power cut from {time}, {n} h": "{time} से बिजली कटौती, {n} घंटे",
   "We cleaned the panels today": "हमने आज पैनल साफ़ किए",
   "Last cleaned: {date} at {time}": "पिछली सफ़ाई: {date}, {time}",
 

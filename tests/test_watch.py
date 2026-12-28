@@ -591,5 +591,65 @@ class NeighbourTests(WatchApiTests):
         self.assertIn("points to your own panels", sent)
 
 
+class PowerCutTests(unittest.TestCase):
+    """Hours without grid power are left out of the day's result."""
+
+    setUp, tearDown = WatchApiTests.setUp, WatchApiTests.tearDown
+    call, make_system = WatchApiTests.call, WatchApiTests.make_system
+
+    def day_with_cut(self, state="Normal"):
+        """A clean roof that made everything it could, except for 3 hours without power from 11 AM."""
+        sid, date = self.make_system(), "2026-10-08"
+        _, before = self.call("GET", f"/systems/{sid}/day", params={"date": date})
+        at = {c["time"][11:13]: c["expected_cum_kwh"] for c in before["curve"]}
+        made = before["curve"][-1]["expected_cum_kwh"] - (at["14"] - at["11"])
+        self.call("POST", f"/systems/{sid}/readings", {"readings": [
+            {"time": f"{date}T12:30", "power_kw": 0, "state": state}, {"time": f"{date}T19:00", "e_today_kwh": round(made, 2)}]})
+        return sid, date
+
+    def view(self, sid, date, lang="en"):
+        return self.call("GET", f"/systems/{sid}/day", params={"date": date, "lang": lang})[1]
+
+    def cut(self, sid, date, hours=3, start="11:00"):
+        return self.call("POST", f"/systems/{sid}/events", {"type": "power_cut", "time": f"{date}T{start}", "hours": hours})
+
+    def test_a_logged_cut_clears_the_panels(self):
+        sid, date = self.day_with_cut()
+        self.assertNotIn(self.view(sid, date)["verdict"]["code"], ("healthy", "smog"))
+        self.assertEqual(self.cut(sid, date)[0], 200)
+        d = self.view(sid, date)
+        self.assertIn(d["verdict"]["code"], ("healthy", "smog"))
+        self.assertGreater(d["verdict"]["power_cut_kwh"], 1)
+        self.assertIn("without grid power", d["verdict"]["message"])
+        self.assertIn("बिजली कटौती", self.view(sid, date, "hi")["verdict"]["message"])
+        self.assertEqual([e for e in d["events"] if e["type"] == "power_cut"], [])
+
+    def test_removing_the_cut_brings_the_old_result_back(self):
+        sid, date = self.day_with_cut()
+        before = self.view(sid, date)["verdict"]
+        self.cut(sid, date)
+        self.assertTrue(self.cut(sid, date, hours=0)[1]["removed"])
+        self.assertEqual(self.view(sid, date)["verdict"], before)
+
+    def test_no_grid_message_is_forgiven_but_a_fault_code_is_not(self):
+        for state, code in (("No Grid", False), ("F07", True)):
+            sid, date = self.day_with_cut(state)
+            self.assertEqual(self.view(sid, date)["verdict"]["code"], "fault")
+            self.cut(sid, date)
+            self.assertEqual(self.view(sid, date)["verdict"]["code"] == "fault", code, state)
+
+    def test_overlapping_cuts_count_once(self):
+        sid, date = self.day_with_cut()
+        self.cut(sid, date)
+        once = self.view(sid, date)["verdict"]["power_cut_kwh"]
+        self.cut(sid, date, hours=1, start="12:00")
+        self.assertEqual(self.view(sid, date)["verdict"]["power_cut_kwh"], once)
+
+    def test_bad_lengths(self):
+        sid = self.make_system()
+        for hours in (None, -1, 13, "long"):
+            self.assertEqual(self.cut(sid, "2026-10-08", hours)[0], 400)
+
+
 if __name__ == "__main__":
     unittest.main()
