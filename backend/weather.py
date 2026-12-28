@@ -7,26 +7,38 @@
 from __future__ import annotations
 
 import json
+import time
 import urllib.parse
 import urllib.request
 
 from solar import bearing_to_open_meteo_azimuth
 
 TZ = "Asia/Kolkata"
-_CACHE: dict[str, object] = {}
+_CACHE: dict[str, tuple[float, object]] = {}     # url -> (when fetched, answer)
+CACHE_SECONDS = 1800          # forecasts change through the day, and a warm Lambda can live for hours
+CACHE_MAX = 200
 
 # Approximate long-term monthly GHI for Delhi (kWh/m2/day). Used only if NASA POWER is unreachable.
 DELHI_FALLBACK_GHI = [3.6, 4.6, 5.6, 6.4, 6.7, 6.0, 5.0, 4.8, 5.0, 4.8, 4.0, 3.4]
 
 
 def _get_json(url: str, timeout: float = 12.0):
-    if url in _CACHE:
-        return _CACHE[url]
+    hit = _CACHE.get(url)
+    if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
+        return hit[1]
     req = urllib.request.Request(url, headers={"User-Agent": "SuryaWatch/1.0 (Environmental Hacks 2026)"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = json.loads(resp.read().decode("utf-8"))
-    _CACHE[url] = data
+    _CACHE.pop(url, None)                         # so a refreshed answer counts as the newest
+    while len(_CACHE) >= CACHE_MAX:
+        _CACHE.pop(next(iter(_CACHE)))            # drop the oldest
+    _CACHE[url] = (time.monotonic(), data)
     return data
+
+
+def _at(values, i):
+    """values[i], or None when the service sent a short or missing list."""
+    return values[i] if values and i < len(values) else None
 
 
 def _columns_to_rows(hourly: dict, mapping: dict) -> list[dict]:
@@ -85,8 +97,8 @@ def rain_forecast(lat: float, lon: float, days: int = 5) -> list[dict]:
     for i, day in enumerate(d.get("time", [])):
         out.append({
             "date": day,
-            "rain_mm": (d.get("precipitation_sum") or [None])[i],
-            "rain_prob_pct": (d.get("precipitation_probability_max") or [None])[i],
+            "rain_mm": _at(d.get("precipitation_sum"), i),
+            "rain_prob_pct": _at(d.get("precipitation_probability_max"), i),
         })
     return out
 
