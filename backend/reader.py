@@ -9,6 +9,7 @@ whole Watch flow can be tested before deployment.
 from __future__ import annotations
 
 import json
+import math
 import os
 import random
 import re
@@ -39,12 +40,18 @@ class ReaderUnavailable(RuntimeError):
 
 
 def _num(x):
-    if x is None:
+    if x is None or isinstance(x, bool):
         return None
     if isinstance(x, (int, float)):
-        return float(x)
+        return float(x) if math.isfinite(x) else None
     m = re.search(r"-?\d+(?:\.\d+)?", str(x).replace(",", ""))
     return float(m.group()) if m else None
+
+
+def _measure(x):
+    """A reading that can't be below zero (power, energy, load): a negative one was misread, so leave it blank."""
+    n = _num(x)
+    return n if n is None or n >= 0 else None
 
 
 def parse_reply(text: str) -> dict:
@@ -54,9 +61,9 @@ def parse_reply(text: str) -> dict:
         raise ValueError("The AI reply did not contain readings.")
     data = json.loads(m.group())
     out = {
-        "power_kw": _num(data.get("power_kw")),
-        "e_today_kwh": _num(data.get("e_today_kwh")),
-        "e_total_kwh": _num(data.get("e_total_kwh")),
+        "power_kw": _measure(data.get("power_kw")),
+        "e_today_kwh": _measure(data.get("e_today_kwh")),
+        "e_total_kwh": _measure(data.get("e_total_kwh")),
         "state": (str(data.get("state")).strip()[:40] or None) if data.get("state") else None,
         "display_time": data.get("display_time") or None,
         "other_values": data.get("other_values") or [],
@@ -177,7 +184,7 @@ def parse_bill(text: str) -> dict:
     if not m:
         raise ValueError("The AI reply did not contain bill details.")
     data = json.loads(m.group())
-    units, days = _num(data.get("units")), _num(data.get("period_days"))
+    units, days = _measure(data.get("units")), _num(data.get("period_days"))
     history = []
     for h in data.get("history") or []:
         u = _num(h.get("units")) if isinstance(h, dict) else None
@@ -193,10 +200,10 @@ def parse_bill(text: str) -> dict:
         "monthly_units": round(monthly, 0) if monthly else None,
         "average_monthly_units": avg, "history": history[:12],
         "amount_rs": _num(data.get("amount_rs")),
-        "sanctioned_load_kw": _num(data.get("sanctioned_load_kw")),
+        "sanctioned_load_kw": _measure(data.get("sanctioned_load_kw")),
         "discom": discom,
         "state": state_of_discom(discom),
-        "export_units": _num(data.get("export_units")),
+        "export_units": _measure(data.get("export_units")),
         "confidence": data.get("confidence") if data.get("confidence") in ("high", "medium", "low") else "low",
         "notes": str(data.get("notes") or "")[:300],
     }

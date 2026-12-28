@@ -77,6 +77,13 @@ class FallbackTests(unittest.TestCase):
         self.assertIn("Type the numbers in", str(caught.exception))
         self.assertNotIn("JSONDecodeError", str(caught.exception))
 
+    def test_negative_or_impossible_numbers_are_left_blank(self):
+        r = reader.parse_reply('{"power_kw": -3, "e_today_kwh": "-2.5 kWh", "e_total_kwh": NaN}')
+        self.assertEqual((r["power_kw"], r["e_today_kwh"], r["e_total_kwh"]), (None, None, None))
+        b = reader.parse_bill('{"units": -40, "export_units": -5, "amount_rs": -310}')
+        self.assertEqual((b["units"], b["monthly_units"], b["export_units"]), (None, None, None))
+        self.assertEqual(b["amount_rs"], -310)      # a solar home's bill can be in credit
+
 
 if __name__ == "__main__":
     unittest.main()
